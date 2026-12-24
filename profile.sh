@@ -1,5 +1,5 @@
 # Source this from ~/.zshrc or ~/.bash_profile:
-#   source ~/projects/smolvm/profile.sh
+#   source ~/projects/smolvm-wrapper/profile.sh
 #
 # Loads the pi/oc/omp agent launchers and the svm management command.
 

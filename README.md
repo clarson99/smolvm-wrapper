@@ -1,4 +1,4 @@
-# smolvm agent sandboxes
+# smolvm-wrapper
 
 Run AI coding agents (`pi`, `opencode`, `omp`) safely inside a [smolvm](https://github.com/smol-machines/smolvm) microVM, with only your current directory and a short whitelist of agent config directories mounted from the host.
 
@@ -17,7 +17,7 @@ Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or 
 
    ```sh
    # ~/.zshrc (or ~/.bash_profile for bash)
-   source ~/projects/smolvm/profile.sh
+   source ~/projects/smolvm-wrapper/profile.sh
    ```
 
 2. Build the VM image (publishes to `~/.smolvms/dev.smolmachine`):
