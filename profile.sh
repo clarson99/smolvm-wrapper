@@ -30,7 +30,7 @@ esac
 
 # Drop any existing aliases with these names (e.g. old nono wrappers); in zsh
 # an alias would otherwise be expanded while defining the functions below.
-unalias pi oc omp svm svmbuild svmimages svmls svmstatus svmsh svmstop svmrm svmreset 2>/dev/null || true
+unalias pi oc omp svm svmbuild svmclean svmimages svmls svmstatus svmsh svmstop svmrm svmreset 2>/dev/null || true
 
 # Agent launchers: pi, oc (opencode), omp run inside the VM for the current directory.
 pi() { "$SMOLVM_HOME/bin/smolvm-agent" pi "$@"; }
@@ -42,6 +42,7 @@ svm() { "$SMOLVM_HOME/bin/svm" "$@"; }
 
 # Short aliases.
 alias svmbuild='svm build'
+alias svmclean='svm clean'
 alias svmimages='svm images'
 alias svmls='svm ls'
 alias svmstatus='svm status'

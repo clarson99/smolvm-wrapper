@@ -20,6 +20,7 @@ Usage:
   svm exec <command...>       Run a command in this directory's VM
   svm stop [name|--all]       Stop this directory's VM (or a named VM / all)
   svm rm [name|--all]         Delete this directory's VM (or a named VM / all)
+  svm clean                   Delete non-running managed VMs (running are skipped)
   svm reset                   Delete this directory's VM so it is recreated on next use
   svm help                    Show this help
 
@@ -220,6 +221,24 @@ cmd_reset() {
   printf 'VM %s removed; it will be recreated from the current image on next launch.\n' "$target"
 }
 
+cmd_clean() {
+  svm_require_smolvm
+  svm_require_python
+  local names n state
+  names="$(svm_managed_machine_names)"
+  [ -n "$names" ] || { printf 'No managed VMs to clean.\n'; return 0; }
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    state="$(svm_machine_state "$n")"
+    if [ "$state" = "running" ]; then
+      printf 'VM %s is running; skipping (use '\''svm stop %s'\'' first).\n' "$n" "$n"
+    elif [ "$state" != "missing" ]; then
+      smolvm machine delete --name "$n" -f
+      printf 'Deleted VM %s.\n' "$n"
+    fi
+  done <<< "$names"
+}
+
 case "${1:-help}" in
   build) shift; cmd_build "$@" ;;
   images|image) shift; cmd_images "$@" ;;
@@ -228,6 +247,7 @@ case "${1:-help}" in
   shell|sh) shift; cmd_shell "$@" ;;
   exec) shift; cmd_exec "$@" ;;
   stop) shift; cmd_stop "$@" ;;
+  clean) shift; cmd_clean "$@" ;;
   rm|remove|delete) shift; cmd_rm "$@" ;;
   reset) shift; cmd_reset "$@" ;;
   help|-h|--help) usage ;;

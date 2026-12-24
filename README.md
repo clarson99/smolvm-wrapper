@@ -54,10 +54,11 @@ Added by `profile.sh`:
 | `svm exec <cmd...>` | Run a command in the current directory's VM |
 | `svm stop [name\|--all]` | Stop this directory's VM, a named VM, or all managed VMs |
 | `svm rm [name\|--all]` | Delete this directory's VM, a named VM, or all managed VMs |
+| `svm clean` | Delete non-running managed VMs (running ones are skipped) |
 | `svm reset` | Delete this directory's VM so it is recreated on next use |
 | `svm help` | Show usage |
 
-Aliases: `svmbuild`, `svmimages`, `svmls`, `svmstatus`, `svmsh`, `svmstop`, `svmrm`, `svmreset`.
+Aliases: `svmbuild`, `svmclean`, `svmimages`, `svmls`, `svmstatus`, `svmsh`, `svmstop`, `svmrm`, `svmreset`.
 
 The host's native `pi`/`omp`/`opencode` binaries remain available via `command pi`, `command omp`, `command opencode` if you need to bypass the VM.
 
