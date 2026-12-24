@@ -27,4 +27,24 @@ svm_require_python
 
 cwd="$(svm_cwd "$PWD")"
 svm_ensure_machine "$cwd"
-svm_exec_in_machine "$SVM_MACHINE_NAME" "$cwd" "$agent_cmd" "$@"
+machine_name="$SVM_MACHINE_NAME"
+
+# Stop the VM when the agent exits (normally, with an error, or on a signal).
+stop_machine() {
+  trap - EXIT INT TERM HUP
+  svm_info "stopping VM '$machine_name'"
+  smolvm machine stop --name "$machine_name" >/dev/null 2>&1 || true
+}
+
+on_exit() {
+  local rc=$?
+  stop_machine
+  exit "$rc"
+}
+
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+svm_exec_in_machine "$machine_name" "$cwd" "$agent_cmd" "$@"

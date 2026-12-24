@@ -43,9 +43,9 @@ Added by `profile.sh`:
 
 | Command | Description |
 |---|---|
-| `pi [args...]` | Run `pi` in the VM for `$PWD` |
-| `oc [args...]` | Run `opencode` in the VM for `$PWD` |
-| `omp [args...]` | Run `omp` in the VM for `$PWD` |
+| `pi [args...]` | Run `pi` in the VM for `$PWD`; the VM stops when `pi` exits |
+| `oc [args...]` | Run `opencode` in the VM for `$PWD`; the VM stops when `opencode` exits |
+| `omp [args...]` | Run `omp` in the VM for `$PWD`; the VM stops when `omp` exits |
 | `svm build [name]` | Build the image and publish it to `~/.smolvms/<name>.smolmachine` |
 | `svm images` | List published images |
 | `svm ls [--all]` | List VMs (managed by `svm` by default) |
@@ -102,7 +102,7 @@ SMOLVM_NET_FLAGS="--net --block-private" pi
 
 ## Lifecycle
 
-- VMs are persistent per working directory and named `svm-<dir>-<hash>`. They survive `svm stop`/`machine stop` and keep installed packages/tool state in their own overlay; agent config/sessions live in the mounted host directories.
+- VMs are persistent per working directory and named `svm-<dir>-<hash>`. They stop automatically when the launched agent (`pi`, `oc`, `omp`) exits, and are started on demand next time; they keep installed packages/tool state in their own overlay, while agent config/sessions live in the mounted host directories. `svm shell` / `svm exec` leave the VM running until you run `svm stop`.
 - After rebuilding the image (`svm build`) or changing `config/mounts.conf`, existing VMs keep their old image/mounts. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
 - `svm ls` shows each managed VM and its working directory. `svm ls --all` also shows other smolvm machines.
 - Images are published as `~/.smolvms/<name>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
