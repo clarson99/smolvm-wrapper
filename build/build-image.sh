@@ -4,7 +4,7 @@
 # Usage: build/build-image.sh [image-name]
 #
 # Environment overrides:
-#   SMOLVM_BASE_IMAGE   base OCI image (default: node:24-bookworm-slim)
+#   SMOLVM_BASE_IMAGE   base OCI image (default: node:24-trixie-slim)
 #   PI_VERSION          pi version (default: latest)
 #   OPENCODE_VERSION    opencode version (default: latest)
 #   OMP_VERSION         omp version (default: latest)
@@ -40,7 +40,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-base_image="${SMOLVM_BASE_IMAGE:-node:24-bookworm-slim}"
+base_image="${SMOLVM_BASE_IMAGE:-node:24-trixie-slim}"
 
 svm_info "creating build VM '$build_vm' from $base_image"
 smolvm machine create \

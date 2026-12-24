@@ -26,7 +26,7 @@ Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or 
    svm build
    ```
 
-   This creates a temporary smolvm VM from `node:24-bookworm-slim`, installs common developer tooling and the three agent harnesses, packs it, and removes the build VM.
+   This creates a temporary smolvm VM from `node:24-trixie-slim`, installs common developer tooling and the three agent harnesses, packs it, and removes the build VM.
 
 3. Open a new shell (or re-source the rc) and run an agent from any project directory:
 
