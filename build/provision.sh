@@ -33,9 +33,6 @@ apt-get install -y --no-install-recommends \
   pkg-config \
   procps \
   psmisc \
-  python3 \
-  python3-pip \
-  python3-venv \
   ripgrep \
   sudo \
   tmux \
@@ -52,9 +49,33 @@ if apt-cache show gh >/dev/null 2>&1; then
   apt-get install -y --no-install-recommends gh || true
 fi
 
+echo "==> Installing mise"
+curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+
+# System-wide toolchains so root (build) and dev (runtime) share one copy.
+mkdir -p /etc/mise
+cat > /etc/mise/config.toml <<'EOF'
+[tools]
+node = "lts"
+go = "latest"
+rust = "latest"
+python = "latest"
+EOF
+
+echo "==> Installing go, rust, python, nodejs via mise"
+mise install --system node@lts go@latest rust@latest python@latest
+mise reshim --system 2>/dev/null || true
+
+# Expose the mise-managed tools to login shells and this build.
+cat > /etc/profile.d/mise.sh <<'EOF'
+export PATH="/usr/local/share/mise/shims:$PATH"
+EOF
+export PATH="/usr/local/share/mise/shims:$PATH"
+
 echo "==> Configuring user"
-# The official node image ships a uid/gid 1000 'node' user. Rename it to 'dev'
-# so host directory mounts can be owned by the workload user (uid 1000).
+# Some base images (e.g. node) ship a uid/gid 1000 'node' user. Rename it to
+# 'dev' when present; otherwise create 'dev' (uid 1000) so host directory
+# mounts are owned by the workload user.
 if id node >/dev/null 2>&1; then
   groupmod -n dev node
   usermod -l dev -d /home/dev -m node
@@ -71,7 +92,7 @@ chmod 0440 /etc/sudoers.d/dev
 
 if [ ! -f /home/dev/.bashrc ]; then
   cat > /home/dev/.bashrc <<'EOF'
-export PATH="/usr/local/bin:$PATH"
+export PATH="/usr/local/share/mise/shims:/usr/local/bin:$PATH"
 EOF
   chown dev:dev /home/dev/.bashrc
 fi
@@ -81,6 +102,10 @@ ln -sf /usr/bin/fdfind /usr/local/bin/fd 2>/dev/null || true
 ln -sf /usr/bin/batcat /usr/local/bin/bat 2>/dev/null || true
 git config --system --add safe.directory '*'
 git config --system init.defaultBranch main
+
+# Keep global npm packages (pi, opencode) on the default PATH rather than in
+# the mise-managed per-version node install directory.
+npm config set prefix /usr/local
 
 echo "==> Installing pi"
 pi_spec="@earendil-works/pi-coding-agent@${PI_VERSION:-latest}"
@@ -129,6 +154,13 @@ fi
 install -m 0755 "$omp_file" /usr/local/bin/omp
 rm -f "$omp_file" /tmp/omp.sum /tmp/omp.SHA256SUMS.txt
 
+# Symlink mise shims into /usr/local/bin so commands that inherit smolvm's
+# default PATH (no login shell) still reach the version-managed tools.
+for shim in /usr/local/share/mise/shims/*; do
+  [ -e "$shim" ] || continue
+  ln -sf "$shim" "/usr/local/bin/$(basename "$shim")"
+done
+
 echo "==> Cleaning up"
 npm cache clean --force >/dev/null 2>&1 || true
 rm -rf /root/.npm /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
@@ -137,4 +169,4 @@ echo "==> Installed versions"
 runuser -u dev -- env HOME=/home/dev pi --version || true
 runuser -u dev -- env HOME=/home/dev opencode --version || true
 runuser -u dev -- env HOME=/home/dev omp --version || true
-node --version && npm --version && python3 --version && git --version
+node --version && npm --version && go version && cargo --version && python3 --version && git --version

@@ -26,7 +26,7 @@ Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or 
    svm build
    ```
 
-   This creates a temporary smolvm VM from `node:24-trixie-slim`, installs common developer tooling and the three agent harnesses, packs it, and removes the build VM.
+   This creates a temporary smolvm VM from `debian:12`, installs common developer tooling and Go, Rust, Python, and Node.js via [mise](https://mise.jdx.dev), then the three agent harnesses, packs it, and removes the build VM.
 
 3. Open a new shell (or re-source the rc) and run an agent from any project directory:
 
@@ -78,7 +78,7 @@ On first launch in a directory, the VM is created with:
 - **Secrets** — host environment variables listed in `config/env.list` (API keys, tokens) are forwarded per launch with `smolvm --secret-env`, so values are never persisted in the machine record.
 - **Network** — enabled with `--net` by default. Restrict it via `SMOLVM_NET_FLAGS` if desired.
 
-The guest runs as user `dev` (uid/gid 1000, home `/home/dev`) with passwordless `sudo`, Node.js 24, Python 3, build tools, git/gh, ripgrep, fd, bat, jq, tmux, etc.
+The guest runs as user `dev` (uid/gid 1000, home `/home/dev`) with passwordless `sudo`, Node.js, Python 3, Go, and Rust (installed via [`mise`](https://mise.jdx.dev)), build tools, git/gh, ripgrep, fd, bat, jq, tmux, etc.
 
 ### Safety notes
 
@@ -116,7 +116,7 @@ bin/smolvm-agent        runs pi/oc/omp inside the directory's VM
 bin/svm                 VM and image management
 lib/common.sh           shared bash helpers
 build/build-image.sh    builds and publishes the image via a temporary smolvm VM
-build/provision.sh      runs inside the build VM (apt packages, pi, opencode, omp)
+build/provision.sh      runs inside the build VM (apt packages, mise toolchains, pi, opencode, omp)
 config/smolvm.conf      defaults
 config/mounts.conf      host directories mounted into every agent VM
 config/env.list         env vars forwarded as secrets
