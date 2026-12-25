@@ -7,6 +7,16 @@ SMOLVM_HOME="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=../lib/common.sh
 . "$SMOLVM_HOME/lib/common.sh"
 
+# KiB -> human-readable (Bash 3.2 / macOS-safe; no numfmt).
+svm_human_size() {
+  awk -v k="${1:-0}" 'BEGIN {
+    if (k >= 1048576) { printf "%.1fG\n", k / 1048576 }
+    else if (k >= 1024) { printf "%.1fM\n", k / 1024 }
+    else if (k >= 1) { printf "%dK\n", k }
+    else { print "0" }
+  }'
+}
+
 usage() {
   cat <<'EOF'
 svm - manage smolvm agent sandboxes
@@ -14,6 +24,7 @@ svm - manage smolvm agent sandboxes
 Usage:
   svm build [image-name]      Build the dev image and publish it to ~/.smolvms
   svm images                  List published VM images
+  svm disks [--all]         Show each VM's on-disk usage and the shared image size
   svm ls [--all]              List VMs (default: managed by svm)
   svm status                  Show this directory's VM status
   svm shell [name]            Open a shell in this directory's VM (or a named VM)
@@ -90,6 +101,70 @@ print(fmt(headers))
 for r in rows:
     print(fmt(r))
 ' "$show_all"
+}
+
+cmd_disks() {
+  svm_require_smolvm
+  svm_require_python
+  local show_all=0
+  if [ "${1:-}" = "--all" ]; then show_all=1; fi
+
+  local rows
+  rows="$(smolvm machine ls --json 2>/dev/null | python3 -c '
+import json, sys
+show_all = sys.argv[1] == "1"
+try:
+    machines = json.load(sys.stdin)
+except Exception:
+    machines = []
+for m in machines:
+    labels = m.get("labels") or {}
+    if not show_all and str(labels.get("svm.managed", "")) != "1":
+        continue
+    name = m.get("name", "") or "(default)"
+    print("\t".join([name, m.get("state", ""), labels.get("svm.cwd", "-")]))
+' "$show_all")"
+
+  if [ -z "$rows" ]; then
+    printf 'No smolvm VMs to report.\n'
+    return 0
+  fi
+
+  printf '%-33s %-8s %-9s %s\n' NAME SIZE STATE CWD
+  local name state cwd total_kib=0 count=0
+  while IFS=$'\t' read -r name state cwd; do
+    [ -n "$name" ] || continue
+    local size="-"
+    if [ "$name" != "(default)" ]; then
+      local dir kib
+      dir="$(smolvm machine data-dir --name "$name" 2>/dev/null || true)"
+      if [ -n "$dir" ] && [ -d "$dir" ]; then
+        kib="$(du -sk "$dir" 2>/dev/null | awk '{print $1}')"
+        if [ -n "$kib" ]; then
+          size="$(svm_human_size "$kib")"
+          total_kib=$(( total_kib + kib ))
+          count=$(( count + 1 ))
+        fi
+      fi
+    fi
+    printf '%-33s %-8s %-9s %s\n' "$name" "$size" "$state" "$cwd"
+  done <<< "$rows"
+
+  printf '\nshared image(s):\n'
+  local img found=0
+  if [ -d "$SMOLVM_IMAGE_DIR" ]; then
+    for img in "$SMOLVM_IMAGE_DIR"/*.smolmachine; do
+      [ -f "$img" ] || continue
+      found=1
+      printf '  %-16s %8s  %s\n' "$(basename "$img" .smolmachine)" \
+        "$(du -sh "$img" | awk '{print $1}')" "$img"
+    done
+  fi
+  [ "$found" = 1 ] || printf '  (none in %s; run '"'"'svm build'"'"')\n' "$SMOLVM_IMAGE_DIR"
+
+  printf '\ntotal VM disk: %s across %d VM%s\n' \
+    "$(svm_human_size "$total_kib")" "$count" \
+    "$( [ "$count" = 1 ] && printf '' || printf s )"
 }
 
 cmd_status() {
@@ -242,6 +317,7 @@ cmd_clean() {
 case "${1:-help}" in
   build) shift; cmd_build "$@" ;;
   images|image) shift; cmd_images "$@" ;;
+  disks) shift; cmd_disks "$@" ;;
   ls|list) shift; cmd_ls "$@" ;;
   status) shift; cmd_status "$@" ;;
   shell|sh) shift; cmd_shell "$@" ;;

@@ -48,6 +48,7 @@ Added by `profile.sh`:
 | `omp [args...]` | Run `omp` in the VM for `$PWD`; the VM stops when `omp` exits |
 | `svm build [name]` | Build the image and publish it to `~/.smolvms/<name>.smolmachine` |
 | `svm images` | List published images |
+| `svm disks [--all]` | Show each VM's on-disk usage plus the shared image size |
 | `svm ls [--all]` | List VMs (managed by `svm` by default) |
 | `svm status` | Show the current directory's VM status |
 | `svm shell [name]` | Open a shell in the current directory's VM (or a named VM) |
@@ -58,7 +59,7 @@ Added by `profile.sh`:
 | `svm reset` | Delete this directory's VM so it is recreated on next use |
 | `svm help` | Show usage |
 
-Aliases: `svmbuild`, `svmclean`, `svmimages`, `svmls`, `svmstatus`, `svmsh`, `svmstop`, `svmrm`, `svmreset`.
+Aliases: `svmbuild`, `svmclean`, `svmdisks`, `svmimages`, `svmls`, `svmstatus`, `svmsh`, `svmstop`, `svmrm`, `svmreset`.
 
 The host's native `pi`/`omp`/`opencode` binaries remain available via `command pi`, `command omp`, `command opencode` if you need to bypass the VM.
 

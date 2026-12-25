@@ -50,5 +50,6 @@ alias svmsh='svm shell'
 alias svmstop='svm stop'
 alias svmrm='svm rm'
 alias svmreset='svm reset'
+alias svmdisks='svm disks'
 
 
