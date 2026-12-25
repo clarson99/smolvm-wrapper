@@ -39,28 +39,13 @@ svm_require_image() {
   [ -f "$img" ] || svm_die "VM image not found: $img (run 'svm build' first)"
 }
 
-svm_hash_stdin() {
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{print $1}'
-  else
-    cksum | awk '{print $1}'
-  fi
-}
-
 svm_cwd() {
   (cd "${1:-$PWD}" && pwd -P)
 }
 
-# Deterministic, human-readable machine name for a working directory.
-svm_machine_name_for_cwd() {
-  local cwd base hash
-  cwd="$(svm_cwd "$1")"
-  base="$(basename "$cwd" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-' | cut -c1-20)"
-  [ -n "$base" ] || base="root"
-  hash="$(printf '%s' "$cwd" | svm_hash_stdin | cut -c1-8)"
-  printf '%s-%s-%s\n' "$SMOLVM_MACHINE_PREFIX" "$base" "$hash"
+# The single shared VM name (one VM reused for every directory).
+svm_machine_name() {
+  printf '%s\n' "$SMOLVM_MACHINE_NAME"
 }
 
 # Print the machine's state, or "missing" if it does not exist.
@@ -101,11 +86,10 @@ for m in json.load(sys.stdin):
 '
 }
 
-# Populate SVM_MOUNT_ARGS with -v flags: CWD (same path) + configured host dirs.
+# Populate SVM_MOUNT_ARGS with -v flags for the configured host dirs.
+# The current working directory is mounted at runtime instead (machine mount add).
 svm_collect_mount_args() {
-  local cwd="$1"
   SVM_MOUNT_ARGS=()
-  SVM_MOUNT_ARGS+=(-v "$cwd:$cwd")
 
   [ -f "$SMOLVM_MOUNTS_FILE" ] || return 0
 
@@ -125,7 +109,6 @@ svm_collect_mount_args() {
     esac
 
     [ -d "$host_exp" ] || continue
-    [ "$host_exp" != "$cwd" ] || continue
 
     if [ -z "$guest" ]; then
       case "$host" in
@@ -170,12 +153,12 @@ svm_collect_env_args() {
   done < "$SMOLVM_ENV_FILE"
 }
 
-# Ensure the machine for a directory exists and is running.
-# Sets SVM_MACHINE_NAME on success.
+# Ensure the single shared VM exists and is running, with the working directory
+# mounted at the same absolute path inside it. Sets SVM_MACHINE_NAME on success.
 svm_ensure_machine() {
   local cwd name state image created
   cwd="$(svm_cwd "${1:-$PWD}")"
-  name="$(svm_machine_name_for_cwd "$cwd")"
+  name="$(svm_machine_name)"
   image="$(svm_image_path "$SMOLVM_IMAGE_NAME")"
 
   svm_require_smolvm
@@ -202,8 +185,8 @@ svm_ensure_machine() {
 
   if [ "$state" = "missing" ]; then
     svm_require_image "$SMOLVM_IMAGE_NAME"
-    svm_info "creating VM '$name' for $cwd"
-    svm_collect_mount_args "$cwd"
+    svm_info "creating shared VM '$name'"
+    svm_collect_mount_args
 
     local -a net_args extra_args ssh_args
     net_args=()
@@ -231,7 +214,7 @@ svm_ensure_machine() {
       --cpus "$SMOLVM_CPUS" \
       --mem "$SMOLVM_MEMORY" \
       --label svm.managed=1 \
-      --label "svm.cwd=$cwd" \
+      --label svm.shared=1 \
       --label "svm.image=$SMOLVM_IMAGE_NAME" \
       "${net_args[@]+"${net_args[@]}"}" \
       "${ssh_args[@]+"${ssh_args[@]}"}" \
@@ -243,7 +226,7 @@ svm_ensure_machine() {
   fi
 
   if [ "$state" != "running" ]; then
-    svm_info "starting VM '$name'"
+    svm_info "starting shared VM '$name'"
     smolvm machine start --name "$name" >&2
   fi
 
@@ -254,7 +237,67 @@ svm_ensure_machine() {
     fi
   fi
 
+  svm_mount_cwd "$name" "$cwd"
+
   SVM_MACHINE_NAME="$name"
+}
+
+# Mount a directory into a running VM at the same absolute path, unless it is
+# already mounted there (machine mount add refuses a duplicate).
+svm_mount_cwd() {
+  local name="$1" cwd="$2"
+  if smolvm machine mount ls --name "$name" --json 2>/dev/null | python3 -c '
+import json, sys
+target = sys.argv[1]
+try:
+    mounts = json.load(sys.stdin)
+except Exception:
+    mounts = []
+for m in mounts:
+    if m.get("target") == target:
+        sys.exit(0)
+sys.exit(1)
+' "$cwd"; then
+    return 0
+  fi
+  smolvm machine mount add --name "$name" -v "$cwd:$cwd" >&2
+}
+
+# Detach a directory mounted with machine mount add (best-effort).
+svm_unmount_cwd() {
+  local name="$1" cwd="$2"
+  smolvm machine mount rm --name "$name" --target "$cwd" >/dev/null 2>&1 || true
+}
+
+# Run a command in the shared VM with the working directory ($1) mounted for the
+# duration of the command; it is unmounted again on every exit path.
+# Usage: svm_shared_run <cwd> <cmd...>
+svm_shared_run() {
+  local cwd
+  cwd="$(svm_cwd "$1")"
+  shift
+  svm_ensure_machine "$cwd"
+  SVM_SHARED_NAME="$SVM_MACHINE_NAME"
+  SVM_SHARED_CWD="$cwd"
+
+  trap svm_shared_release EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+
+  svm_exec_in_machine "$SVM_SHARED_NAME" "$cwd" "$@"
+}
+
+# EXIT/signal cleanup for svm_shared_run: detach the mounted directory.
+svm_shared_release() {
+  local ec=$?
+  trap - EXIT INT TERM HUP
+  if [ -n "${SVM_SHARED_NAME:-}" ] && [ -n "${SVM_SHARED_CWD:-}" ]; then
+    svm_unmount_cwd "$SVM_SHARED_NAME" "$SVM_SHARED_CWD"
+  fi
+  SVM_SHARED_NAME=
+  SVM_SHARED_CWD=
+  exit "$ec"
 }
 
 # Run a command inside a named machine as the guest user.

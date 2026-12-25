@@ -81,4 +81,4 @@ cp "$tmpdir/out.smolmachine" "$image_file.tmp.$$"
 mv "$image_file.tmp.$$" "$image_file"
 
 svm_info "published image: $image_file ($(du -h "$image_file" | awk '{print $1}'))"
-svm_info "use 'pi', 'oc', or 'omp' to start an agent in a VM; run 'svm reset' in a directory to recreate its VM from this image"
+svm_info "use 'pi', 'oc', or 'omp' to start an agent in the shared VM; run 'svm reset' to recreate it from this image"

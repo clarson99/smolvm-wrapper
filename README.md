@@ -2,7 +2,7 @@
 
 Run AI coding agents (`pi`, `opencode`, `omp`) safely inside a [smolvm](https://github.com/smol-machines/smolvm) microVM, with only your current directory and a short whitelist of agent config directories mounted from the host.
 
-Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or `omp` in a terminal creates (or starts) that VM and runs the harness inside it.
+A single persistent smolvm VM (`svm`) is shared by every directory. Typing `pi`, `oc`, or `omp` in a terminal creates (or starts) that one VM and runs the harness inside it, with your current directory mounted for the duration of the run.
 
 ## Requirements
 
@@ -32,9 +32,9 @@ Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or 
 
    ```sh
    cd ~/projects/my-app
-   pi            # pi inside the VM for this directory
-   oc            # opencode inside the VM for this directory
-   omp           # omp inside the VM for this directory
+   pi            # pi inside the shared VM for this directory
+   oc            # opencode inside the shared VM for this directory
+   omp           # omp inside the shared VM for this directory
    ```
 
 ## Commands
@@ -43,20 +43,20 @@ Added by `profile.sh`:
 
 | Command | Description |
 |---|---|
-| `pi [args...]` | Run `pi` in the VM for `$PWD`; the VM stops when `pi` exits |
-| `oc [args...]` | Run `opencode` in the VM for `$PWD`; the VM stops when `opencode` exits |
-| `omp [args...]` | Run `omp` in the VM for `$PWD`; the VM stops when `omp` exits |
+| `pi [args...]` | Run `pi` in the shared VM for `$PWD` |
+| `oc [args...]` | Run `opencode` in the shared VM for `$PWD` |
+| `omp [args...]` | Run `omp` in the shared VM for `$PWD` |
 | `svm build [name]` | Build the image and publish it to `~/.smolvms/<name>.smolmachine` |
 | `svm images` | List published images |
 | `svm disks [--all]` | Show each VM's on-disk usage plus the shared image size |
 | `svm ls [--all]` | List VMs (managed by `svm` by default) |
-| `svm status` | Show the current directory's VM status |
-| `svm shell [name]` | Open a shell in the current directory's VM (or a named VM) |
-| `svm exec <cmd...>` | Run a command in the current directory's VM |
-| `svm stop [name\|--all]` | Stop this directory's VM, a named VM, or all managed VMs |
-| `svm rm [name\|--all]` | Delete this directory's VM, a named VM, or all managed VMs |
+| `svm status [name]` | Show the shared VM's status (or a named VM) |
+| `svm shell [name]` | Open a shell in the shared VM (or a named VM) |
+| `svm exec <cmd...>` | Run a command in the shared VM |
+| `svm stop [name\|--all]` | Stop the shared VM, a named VM, or all managed VMs |
+| `svm rm [name\|--all]` | Delete the shared VM, a named VM, or all managed VMs |
 | `svm clean` | Delete non-running managed VMs (running ones are skipped) |
-| `svm reset` | Delete this directory's VM so it is recreated on next use |
+| `svm reset` | Delete the shared VM so it is recreated on next use |
 | `svm help` | Show usage |
 
 Aliases: `svmbuild`, `svmclean`, `svmdisks`, `svmimages`, `svmls`, `svmstatus`, `svmsh`, `svmstop`, `svmrm`, `svmreset`.
@@ -65,9 +65,9 @@ The host's native `pi`/`omp`/`opencode` binaries remain available via `command p
 
 ## What is mounted
 
-On first launch in a directory, the VM is created with:
+The VM is created on first launch with:
 
-- **Current working directory** — read-write, mounted at the same absolute path inside the VM, so paths and git operations match the host.
+- **Current working directory** — read-write, mounted at the same absolute path inside the VM for the duration of each run, so paths and git operations match the host.
 - **Agent config/state directories** from `config/mounts.conf` (only those that exist on the host):
   - `~/.claude`, `~/.config/claude`
   - `~/.pi`
@@ -83,14 +83,14 @@ The guest runs as user `dev` (uid/gid 1000, home `/home/dev`) with passwordless 
 
 ### Safety notes
 
-- Only `$PWD` and the explicit entries in `config/mounts.conf` are visible to the agent. Everything else in your home directory (including `~/.ssh`, keychains, other projects) is outside the VM.
+- Only the `$PWD` of the current run and the explicit entries in `config/mounts.conf` are visible to the agent (the directory is unmounted again when the run ends). Everything else in your home directory (including `~/.ssh`, keychains, other projects) is outside the VM.
 - Launching an agent from `$HOME` (or an ancestor of it, like `/`) is refused because it would mount your whole home directory. Override with `SMOLVM_ALLOW_HOME_MOUNT=1` if you really want that.
 - Config directories are mounted read-write because the agents store credentials and sessions there. Change the mode column in `config/mounts.conf` to `ro` if you want read-only mounts.
 - The agents still have full network access by default and can modify the mounted directories and your current project — the VM boundary protects the rest of the host.
 
 ## Configuration
 
-- `config/smolvm.conf` — image name/dir, CPUs/memory, network flags, SSH agent mode, extra `machine create` flags, guest user/home, build base image.
+- `config/smolvm.conf` — shared VM name, image name/dir, CPUs/memory, network flags, SSH agent mode, extra `machine create` flags, guest user/home, build base image.
 - `config/mounts.conf` — host directory whitelist (`HOST | GUEST | rw|ro`). Guest paths are relative to the guest home unless absolute.
 - `config/env.list` — host environment variable names forwarded as secrets.
 
@@ -104,16 +104,17 @@ SMOLVM_NET_FLAGS="--net --block-private" pi
 
 ## Lifecycle
 
-- VMs are persistent per working directory and named `svm-<dir>-<hash>`. They stop automatically when the launched agent (`pi`, `oc`, `omp`) exits, and are started on demand next time; they keep installed packages/tool state in their own overlay, while agent config/sessions live in the mounted host directories. `svm shell` / `svm exec` leave the VM running until you run `svm stop`.
-- After rebuilding the image (`svm build`) or changing `config/mounts.conf`, existing VMs keep their old image/mounts. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
-- `svm ls` shows each managed VM and its working directory. `svm ls --all` also shows other smolvm machines.
+- One shared VM named `svm` is reused across every directory. It is created on first launch and kept running; each launch mounts the current directory into it for the run and unmounts it again when the agent exits. Installed packages/tool state lives in the VM's own overlay, while agent config/sessions live in the mounted host directories.
+- After rebuilding the image (`svm build`) or changing `config/mounts.conf`, the VM keeps its old image/mounts. Run `svm reset` (or delete the VM) so the next launch recreates it.
+- `svm ls` shows the shared VM (plus any older per-directory VMs still present). `svm ls --all` also shows other smolvm machines.
+- If you have per-directory VMs left over from an earlier version (named `svm-<dir>-<hash>`), remove them with `smolvm machine delete --name <name> -f`, or run `svm rm --all` and let the shared VM be recreated on the next launch.
 - Images are published as `~/.smolvms/<name>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
 
 ## Layout
 
 ```
 profile.sh              functions/aliases to source from zsh or bash
-bin/smolvm-agent        runs pi/oc/omp inside the directory's VM
+bin/smolvm-agent        runs pi/oc/omp inside the shared VM
 bin/svm                 VM and image management
 lib/common.sh           shared bash helpers
 build/build-image.sh    builds and publishes the image via a temporary smolvm VM

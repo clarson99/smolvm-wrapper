@@ -26,13 +26,13 @@ Usage:
   svm images                  List published VM images
   svm disks [--all]         Show each VM's on-disk usage and the shared image size
   svm ls [--all]              List VMs (default: managed by svm)
-  svm status                  Show this directory's VM status
-  svm shell [name]            Open a shell in this directory's VM (or a named VM)
-  svm exec <command...>       Run a command in this directory's VM
-  svm stop [name|--all]       Stop this directory's VM (or a named VM / all)
-  svm rm [name|--all]         Delete this directory's VM (or a named VM / all)
+  svm status [name]           Show the shared VM's status (or a named VM)
+  svm shell [name]            Open a shell in the shared VM (or a named VM)
+  svm exec <command...>       Run a command in the shared VM
+  svm stop [name|--all]       Stop the shared VM (or a named VM / all)
+  svm rm [name|--all]         Delete the shared VM (or a named VM / all)
   svm clean                   Delete non-running managed VMs (running are skipped)
-  svm reset                   Delete this directory's VM so it is recreated on next use
+  svm reset                   Delete the shared VM so it is recreated on next use
   svm help                    Show this help
 
 Agent launchers (loaded by profile.sh):
@@ -84,10 +84,11 @@ for m in machines:
     labels = m.get("labels") or {}
     if not show_all and str(labels.get("svm.managed", "")) != "1":
         continue
+    cwd = "(shared)" if str(labels.get("svm.shared", "")) == "1" else labels.get("svm.cwd", "-")
     rows.append((
         m.get("name", ""),
         m.get("state", ""),
-        labels.get("svm.cwd", "-"),
+        cwd,
         labels.get("svm.image", "-"),
     ))
 if not rows:
@@ -121,8 +122,9 @@ for m in machines:
     labels = m.get("labels") or {}
     if not show_all and str(labels.get("svm.managed", "")) != "1":
         continue
+    cwd = "(shared)" if str(labels.get("svm.shared", "")) == "1" else labels.get("svm.cwd", "-")
     name = m.get("name", "") or "(default)"
-    print("\t".join([name, m.get("state", ""), labels.get("svm.cwd", "-")]))
+    print("\t".join([name, m.get("state", ""), cwd]))
 ' "$show_all")"
 
   if [ -z "$rows" ]; then
@@ -170,17 +172,14 @@ for m in machines:
 cmd_status() {
   svm_require_smolvm
   svm_require_python
-  local cwd name state
-  if [ $# -gt 0 ]; then
-    name="$1"
-  else
-    cwd="$(svm_cwd "$PWD")"
-    name="$(svm_machine_name_for_cwd "$cwd")"
-  fi
+  local name state
+  name="${1:-$(svm_machine_name)}"
   state="$(svm_machine_state "$name")"
   if [ "$state" = "missing" ]; then
-    printf 'No VM for %s (%s).\n' "${cwd:-$name}" "$name"
-    printf 'It will be created on the first launch of pi, oc, or omp (or '\''svm shell'\'').\n'
+    printf 'No VM named %s.\n' "$name"
+    if [ "$name" = "$(svm_machine_name)" ]; then
+      printf 'It will be created on the first launch of pi, oc, or omp (or '\''svm shell'\'').\n'
+    fi
     return 0
   fi
   smolvm machine status --name "$name"
@@ -189,30 +188,26 @@ cmd_status() {
 cmd_shell() {
   svm_require_smolvm
   svm_require_python
-  local name workdir cwd
+  local name workdir
   if [ $# -gt 0 ]; then
     name="$1"
     [ "$(svm_machine_state "$name")" != "missing" ] || svm_die "machine not found: $name"
+    if [ "$name" = "$(svm_machine_name)" ]; then
+      svm_shared_run "$PWD" bash -l
+      return 0
+    fi
     workdir="$(svm_machine_label "$name" svm.cwd)"
     [ -n "$workdir" ] || workdir="$SMOLVM_GUEST_HOME"
+    svm_exec_in_machine "$name" "$workdir" bash -l
   else
-    cwd="$(svm_cwd "$PWD")"
-    svm_ensure_machine "$cwd"
-    name="$SVM_MACHINE_NAME"
-    workdir="$cwd"
+    svm_shared_run "$PWD" bash -l
   fi
-  svm_exec_in_machine "$name" "$workdir" bash -l
 }
 
 cmd_exec() {
-  svm_require_smolvm
-  svm_require_python
   if [ "${1:-}" = "--" ]; then shift; fi
   [ $# -gt 0 ] || svm_die "usage: svm exec <command...>"
-  local cwd
-  cwd="$(svm_cwd "$PWD")"
-  svm_ensure_machine "$cwd"
-  svm_exec_in_machine "$SVM_MACHINE_NAME" "$cwd" "$@"
+  svm_shared_run "$PWD" "$@"
 }
 
 cmd_stop() {
@@ -237,7 +232,7 @@ cmd_stop() {
   if [ $# -gt 0 ]; then
     target="$1"
   else
-    target="$(svm_machine_name_for_cwd "$(svm_cwd "$PWD")")"
+    target="$(svm_machine_name)"
   fi
   state="$(svm_machine_state "$target")"
   if [ "$state" = "missing" ]; then
@@ -269,7 +264,7 @@ cmd_rm() {
   if [ $# -gt 0 ]; then
     target="$1"
   else
-    target="$(svm_machine_name_for_cwd "$(svm_cwd "$PWD")")"
+    target="$(svm_machine_name)"
   fi
   state="$(svm_machine_state "$target")"
   if [ "$state" = "missing" ]; then
@@ -283,12 +278,11 @@ cmd_rm() {
 cmd_reset() {
   svm_require_smolvm
   svm_require_python
-  local cwd target state
-  cwd="$(svm_cwd "$PWD")"
-  target="$(svm_machine_name_for_cwd "$cwd")"
+  local target state
+  target="$(svm_machine_name)"
   state="$(svm_machine_state "$target")"
   if [ "$state" = "missing" ]; then
-    printf 'No VM for %s (%s).\n' "$cwd" "$target"
+    printf 'No shared VM (%s).\n' "$target"
     return 0
   fi
   smolvm machine stop --name "$target" >/dev/null 2>&1 || true

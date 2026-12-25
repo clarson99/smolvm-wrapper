@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run an agent harness inside the per-directory smolvm VM.
+# Run an agent harness inside the shared smolvm VM.
 # Usage: smolvm-agent <pi|oc|omp> [args...]
 set -euo pipefail
 
@@ -25,26 +25,5 @@ esac
 svm_require_smolvm
 svm_require_python
 
-cwd="$(svm_cwd "$PWD")"
-svm_ensure_machine "$cwd"
-machine_name="$SVM_MACHINE_NAME"
-
-# Stop the VM when the agent exits (normally, with an error, or on a signal).
-stop_machine() {
-  trap - EXIT INT TERM HUP
-  svm_info "stopping VM '$machine_name'"
-  smolvm machine stop --name "$machine_name" >/dev/null 2>&1 || true
-}
-
-on_exit() {
-  local rc=$?
-  stop_machine
-  exit "$rc"
-}
-
-trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
-
-svm_exec_in_machine "$machine_name" "$cwd" "$agent_cmd" "$@"
+# Run the agent in the shared VM, mounting $PWD for the duration of the run.
+svm_shared_run "$PWD" "$agent_cmd" "$@"
