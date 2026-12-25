@@ -36,7 +36,7 @@ Usage:
   svm help                    Show this help
 
 Agent launchers (loaded by profile.sh):
-  pi, oc, omp                 Run pi / opencode / omp inside the VM for $PWD
+  pi, oc, omp, maki           Run pi / opencode / omp / maki inside the VM for $PWD
 
 Images live in $SMOLVM_IMAGE_DIR (default: ~/.smolvms).
 EOF
@@ -91,7 +91,7 @@ for m in machines:
         labels.get("svm.image", "-"),
     ))
 if not rows:
-    print("No smolvm VMs managed by svm. Run pi, oc, or omp to create one.")
+    print("No smolvm VMs managed by svm. Run pi, oc, omp, or maki to create one.")
     sys.exit(0)
 headers = ("NAME", "STATE", "CWD", "IMAGE")
 widths = [max(len(headers[i]), max(len(r[i]) for r in rows)) for i in range(4)]
@@ -180,7 +180,7 @@ cmd_status() {
   state="$(svm_machine_state "$name")"
   if [ "$state" = "missing" ]; then
     printf 'No VM for %s (%s).\n' "${cwd:-$name}" "$name"
-    printf 'It will be created on the first launch of pi, oc, or omp (or '\''svm shell'\'').\n'
+    printf 'It will be created on the first launch of pi, oc, omp, or maki (or '\''svm shell'\'').\n'
     return 0
   fi
   smolvm machine status --name "$name"

@@ -1,8 +1,8 @@
 # smolvm-wrapper
 
-Run AI coding agents (`pi`, `opencode`, `omp`) safely inside a [smolvm](https://github.com/smol-machines/smolvm) microVM, with only your current directory and a short whitelist of agent config directories mounted from the host.
+Run AI coding agents (`pi`, `opencode`, `omp`, `maki`) safely inside a [smolvm](https://github.com/smol-machines/smolvm) microVM, with only your current directory and a short whitelist of agent config directories mounted from the host.
 
-Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or `omp` in a terminal creates (or starts) that VM and runs the harness inside it.
+Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, `omp`, or `maki` in a terminal creates (or starts) that VM and runs the harness inside it.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or 
    svm build
    ```
 
-   This creates a temporary smolvm VM from `debian:12`, installs common developer tooling and Go, Rust, Python, and Node.js via [mise](https://mise.jdx.dev), then the three agent harnesses, packs it, and removes the build VM.
+   This creates a temporary smolvm VM from `debian:12`, installs common developer tooling and Go, Rust, Python, and Node.js via [mise](https://mise.jdx.dev), then the agent harnesses (pi, opencode, omp, maki), packs it, and removes the build VM.
 
 3. Open a new shell (or re-source the rc) and run an agent from any project directory:
 
@@ -35,6 +35,7 @@ Each working directory gets its own persistent smolvm VM. Typing `pi`, `oc`, or 
    pi            # pi inside the VM for this directory
    oc            # opencode inside the VM for this directory
    omp           # omp inside the VM for this directory
+   maki          # maki inside the VM for this directory
    ```
 
 ## Commands
@@ -46,6 +47,7 @@ Added by `profile.sh`:
 | `pi [args...]` | Run `pi` in the VM for `$PWD`; the VM stops when `pi` exits |
 | `oc [args...]` | Run `opencode` in the VM for `$PWD`; the VM stops when `opencode` exits |
 | `omp [args...]` | Run `omp` in the VM for `$PWD`; the VM stops when `omp` exits |
+| `maki [args...]` | Run `maki` in the VM for `$PWD`; the VM stops when `maki` exits |
 | `svm build [name]` | Build the image and publish it to `~/.smolvms/<name>.smolmachine` |
 | `svm images` | List published images |
 | `svm disks [--all]` | Show each VM's on-disk usage plus the shared image size |
@@ -61,18 +63,19 @@ Added by `profile.sh`:
 
 Aliases: `svmbuild`, `svmclean`, `svmdisks`, `svmimages`, `svmls`, `svmstatus`, `svmsh`, `svmstop`, `svmrm`, `svmreset`.
 
-The host's native `pi`/`omp`/`opencode` binaries remain available via `command pi`, `command omp`, `command opencode` if you need to bypass the VM.
+The host's native `pi`/`omp`/`opencode`/`maki` binaries remain available via `command pi`, `command omp`, `command opencode`, `command maki` if you need to bypass the VM.
 
 ## What is mounted
 
 On first launch in a directory, the VM is created with:
 
 - **Current working directory** — read-write, mounted at the same absolute path inside the VM, so paths and git operations match the host.
-- **Agent config/state directories** from `config/mounts.conf` (only those that exist on the host):
+- **Agent config/state directories** from `config/mounts.conf` (missing `rw` directories are created on the host so they always mount):
   - `~/.claude`, `~/.config/claude`
   - `~/.pi`
   - `~/.omp`, `~/.config/omp`
   - `~/.config/opencode`, `~/.local/share/opencode`, `~/.local/state/opencode`, `~/.cache/opencode`
+  - `~/.config/maki`, `~/.local/share/maki`, `~/.local/state/maki`, `~/.cache/maki`, `~/.local/logs/maki`
   - `~/.config/git`, `~/.config/gh`
 - **Git identity** — `~/.gitconfig` is copied into the VM, and `user.name`/`user.email` are also passed as environment variables.
 - **SSH agent** — forwarded with `--ssh-agent` when `SSH_AUTH_SOCK` is set; private keys are never copied into the VM.
@@ -104,7 +107,7 @@ SMOLVM_NET_FLAGS="--net --block-private" pi
 
 ## Lifecycle
 
-- VMs are persistent per working directory and named `svm-<dir>-<hash>`. They stop automatically when the launched agent (`pi`, `oc`, `omp`) exits, and are started on demand next time; they keep installed packages/tool state in their own overlay, while agent config/sessions live in the mounted host directories. `svm shell` / `svm exec` leave the VM running until you run `svm stop`.
+- VMs are persistent per working directory and named `svm-<dir>-<hash>`. They stop automatically when the launched agent (`pi`, `oc`, `omp`, `maki`) exits, and are started on demand next time; they keep installed packages/tool state in their own overlay, while agent config/sessions live in the mounted host directories. `svm shell` / `svm exec` leave the VM running until you run `svm stop`.
 - After rebuilding the image (`svm build`) or changing `config/mounts.conf`, existing VMs keep their old image/mounts. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
 - `svm ls` shows each managed VM and its working directory. `svm ls --all` also shows other smolvm machines.
 - Images are published as `~/.smolvms/<name>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
@@ -113,11 +116,11 @@ SMOLVM_NET_FLAGS="--net --block-private" pi
 
 ```
 profile.sh              functions/aliases to source from zsh or bash
-bin/smolvm-agent        runs pi/oc/omp inside the directory's VM
+bin/smolvm-agent        runs pi/oc/omp/maki inside the directory's VM
 bin/svm                 VM and image management
 lib/common.sh           shared bash helpers
 build/build-image.sh    builds and publishes the image via a temporary smolvm VM
-build/provision.sh      runs inside the build VM (apt packages, mise toolchains, pi, opencode, omp)
+build/provision.sh      runs inside the build VM (apt packages, mise toolchains, pi, opencode, omp, maki)
 config/smolvm.conf      defaults
 config/mounts.conf      host directories mounted into every agent VM
 config/env.list         env vars forwarded as secrets

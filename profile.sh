@@ -1,7 +1,7 @@
 # Source this from ~/.zshrc or ~/.bash_profile:
 #   source ~/projects/smolvm-wrapper/profile.sh
 #
-# Loads the pi/oc/omp agent launchers and the svm management command.
+# Loads the pi/oc/omp/maki agent launchers and the svm management command.
 
 if [ -n "${ZSH_VERSION:-}" ]; then
   eval '_smolvm_src="${(%):-%x}"'
@@ -30,12 +30,13 @@ esac
 
 # Drop any existing aliases with these names (e.g. old nono wrappers); in zsh
 # an alias would otherwise be expanded while defining the functions below.
-unalias pi oc omp svm svmbuild svmclean svmimages svmls svmstatus svmsh svmstop svmrm svmreset 2>/dev/null || true
+unalias pi oc omp maki svm svmbuild svmclean svmimages svmls svmstatus svmsh svmstop svmrm svmreset 2>/dev/null || true
 
-# Agent launchers: pi, oc (opencode), omp run inside the VM for the current directory.
+# Agent launchers: pi, oc (opencode), omp, maki run inside the VM for the current directory.
 pi() { "$SMOLVM_HOME/bin/smolvm-agent" pi "$@"; }
 oc() { "$SMOLVM_HOME/bin/smolvm-agent" oc "$@"; }
 omp() { "$SMOLVM_HOME/bin/smolvm-agent" omp "$@"; }
+maki() { "$SMOLVM_HOME/bin/smolvm-agent" maki "$@"; }
 
 # VM and image management.
 svm() { "$SMOLVM_HOME/bin/svm" "$@"; }

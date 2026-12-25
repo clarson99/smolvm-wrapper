@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run an agent harness inside the per-directory smolvm VM.
-# Usage: smolvm-agent <pi|oc|omp> [args...]
+# Usage: smolvm-agent <pi|oc|omp|maki> [args...]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,7 +9,7 @@ SMOLVM_HOME="$(cd "$SCRIPT_DIR/.." && pwd)"
 . "$SMOLVM_HOME/lib/common.sh"
 
 if [ $# -eq 0 ]; then
-  svm_die "usage: smolvm-agent <pi|oc|omp> [args...]"
+  svm_die "usage: smolvm-agent <pi|oc|omp|maki> [args...]"
 fi
 
 agent="$1"
@@ -19,7 +19,8 @@ case "$agent" in
   pi) agent_cmd="pi" ;;
   oc|opencode) agent_cmd="opencode" ;;
   omp) agent_cmd="omp" ;;
-  *) svm_die "unknown agent '$agent' (supported: pi, oc, omp)" ;;
+  maki) agent_cmd="maki" ;;
+  *) svm_die "unknown agent '$agent' (supported: pi, oc, omp, maki)" ;;
 esac
 
 svm_require_smolvm

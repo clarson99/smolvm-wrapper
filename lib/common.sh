@@ -124,7 +124,13 @@ svm_collect_mount_args() {
       *) host_exp="$HOME/$host" ;;
     esac
 
-    [ -d "$host_exp" ] || continue
+    if [ "$mode" = "ro" ]; then
+      [ -d "$host_exp" ] || continue
+    else
+      # Create rw targets so first-run agent state persists across VMs
+      # instead of living in the machine's disposable overlay.
+      mkdir -p "$host_exp" || continue
+    fi
     [ "$host_exp" != "$cwd" ] || continue
 
     if [ -z "$guest" ]; then

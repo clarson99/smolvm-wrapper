@@ -8,6 +8,7 @@
 #   PI_VERSION          pi version (default: latest)
 #   OPENCODE_VERSION    opencode version (default: latest)
 #   OMP_VERSION         omp version (default: latest)
+#   MAKI_VERSION        maki version (default: latest)
 #   SMOLVM_BUILD_KEEP=1 keep the temporary build VM for debugging
 set -euo pipefail
 
@@ -59,6 +60,7 @@ exec_env=()
 [ -n "${PI_VERSION:-}" ] && exec_env+=(-e "PI_VERSION=$PI_VERSION")
 [ -n "${OPENCODE_VERSION:-}" ] && exec_env+=(-e "OPENCODE_VERSION=$OPENCODE_VERSION")
 [ -n "${OMP_VERSION:-}" ] && exec_env+=(-e "OMP_VERSION=$OMP_VERSION")
+[ -n "${MAKI_VERSION:-}" ] && exec_env+=(-e "MAKI_VERSION=$MAKI_VERSION")
 smolvm machine exec --name "$build_vm" \
   "${exec_env[@]+"${exec_env[@]}"}" -- bash /tmp/provision.sh
 
@@ -81,4 +83,4 @@ cp "$tmpdir/out.smolmachine" "$image_file.tmp.$$"
 mv "$image_file.tmp.$$" "$image_file"
 
 svm_info "published image: $image_file ($(du -h "$image_file" | awk '{print $1}'))"
-svm_info "use 'pi', 'oc', or 'omp' to start an agent in a VM; run 'svm reset' in a directory to recreate its VM from this image"
+svm_info "use 'pi', 'oc', 'omp', or 'maki' to start an agent in a VM; run 'svm reset' in a directory to recreate its VM from this image"
