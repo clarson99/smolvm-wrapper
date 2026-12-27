@@ -70,12 +70,12 @@ The host's native `pi`/`omp`/`opencode`/`maki` binaries remain available via `co
 On first launch in a directory, the VM is created with:
 
 - **Current working directory** — read-write, mounted at the same absolute path inside the VM, so paths and git operations match the host.
-- **Agent config/state directories** from `config/mounts.conf` (missing `rw` directories are created on the host so they always mount):
-  - `~/.claude`, `~/.config/claude`
-  - `~/.pi`
-  - `~/.omp`, `~/.config/omp`
-  - `~/.config/opencode`, `~/.local/share/opencode`, `~/.local/state/opencode`, `~/.cache/opencode`
-  - `~/.config/maki`, `~/.local/share/maki`, `~/.local/state/maki`, `~/.cache/maki`, `~/.local/logs/maki`
+- **Agent config/state directories** from `config/mounts.conf` (missing `rw` directories are created on the host so they always mount; each entry cites the docs where the path was found):
+  - `pi` — `~/.pi`
+  - `opencode` — `~/.config/opencode`, `~/.local/share/opencode`, `~/.local/state/opencode`, `~/.cache/opencode`
+  - `omp` — `~/.omp`
+  - `maki` — `~/.config/maki`, `~/.local/share/maki`, `~/.local/state/maki`, `~/.cache/maki`, `~/.local/logs/maki`
+  - shared provider config the agents import — `~/.claude`, `~/.config/claude`
   - `~/.config/git`, `~/.config/gh`
 - **Git identity** — `~/.gitconfig` is copied into the VM, and `user.name`/`user.email` are also passed as environment variables.
 - **SSH agent** — forwarded with `--ssh-agent` when `SSH_AUTH_SOCK` is set; private keys are never copied into the VM.
@@ -124,6 +124,7 @@ build/provision.sh      runs inside the build VM (apt packages, mise toolchains,
 config/smolvm.conf      defaults
 config/mounts.conf      host directories mounted into every agent VM
 config/env.list         env vars forwarded as secrets
+skills/add-agent-harness.md   checklist for adding a new agent harness
 ```
 
 
