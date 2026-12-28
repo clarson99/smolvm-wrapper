@@ -101,15 +101,18 @@ for m in json.load(sys.stdin):
 '
 }
 
-# Populate SVM_MOUNT_ARGS with -v flags: CWD (same path) + configured host dirs.
-svm_collect_mount_args() {
-  local cwd="$1"
-  SVM_MOUNT_ARGS=()
-  SVM_MOUNT_ARGS+=(-v "$cwd:$cwd")
+# Populate SVM_CONFIG_MOUNT_SPECS with the HOST:GUEST[:ro] specs configured in
+# mounts.conf (excluding the CWD).
+# Missing rw host directories are created on the host so their state persists
+# across VMs; ro directories (and rw directories that cannot be created) are
+# skipped when absent.
+svm_collect_config_mount_specs() {
+  local cwd="${1:-}"
+  SVM_CONFIG_MOUNT_SPECS=()
 
   [ -f "$SMOLVM_MOUNTS_FILE" ] || return 0
 
-  local line host guest mode host_exp guest_path spec
+  local host guest mode host_exp guest_path spec
   while IFS='|' read -r host guest mode || [ -n "${host:-}" ]; do
     host="$(svm_trim "${host:-}")"
     case "$host" in ''|\#*) continue ;; esac
@@ -124,14 +127,16 @@ svm_collect_mount_args() {
       *) host_exp="$HOME/$host" ;;
     esac
 
+    [ "$host_exp" != "$cwd" ] || continue
+
     if [ "$mode" = "ro" ]; then
       [ -d "$host_exp" ] || continue
     else
-      # Create rw targets so first-run agent state persists across VMs
-      # instead of living in the machine's disposable overlay.
-      mkdir -p "$host_exp" || continue
+      mkdir -p "$host_exp" || {
+        svm_info "warning: could not create mount directory '$host_exp'; skipping"
+        continue
+      }
     fi
-    [ "$host_exp" != "$cwd" ] || continue
 
     if [ -z "$guest" ]; then
       case "$host" in
@@ -150,8 +155,81 @@ svm_collect_mount_args() {
 
     spec="$host_exp:$guest_path"
     [ "$mode" = "ro" ] && spec="$spec:ro"
-    SVM_MOUNT_ARGS+=(-v "$spec")
+    SVM_CONFIG_MOUNT_SPECS+=("$spec")
   done < "$SMOLVM_MOUNTS_FILE"
+}
+
+# Populate SVM_MOUNT_ARGS with -v flags: CWD (same path) + configured host dirs.
+svm_collect_mount_args() {
+  local cwd="$1"
+  local spec
+  SVM_MOUNT_ARGS=()
+  SVM_MOUNT_ARGS+=(-v "$cwd:$cwd")
+  svm_collect_config_mount_specs "$cwd"
+  for spec in "${SVM_CONFIG_MOUNT_SPECS[@]+"${SVM_CONFIG_MOUNT_SPECS[@]}"}"; do
+    SVM_MOUNT_ARGS+=(-v "$spec")
+  done
+}
+
+# Fingerprint of a mount spec list (sorted, newline-joined). Stored in the
+# svm.mounts_hash label so a stopped machine can be reconciled on next start.
+svm_mount_specs_hash() {
+  { for spec in "$@"; do printf '%s\n' "$spec"; done; } | LC_ALL=C sort | svm_hash_stdin | cut -c1-16
+}
+
+# Join a mount spec list with ";" for storage in the svm.mounts label.
+svm_mount_specs_join() {
+  local IFS=';'
+  printf '%s' "$*"
+}
+
+# Reconcile the mounts on a stopped machine to the configured mount list.
+# Usage: svm_update_machine_mounts <name> <old-joined> <new-joined> [old-recorded]
+# <old-joined> holds the specs the machine is known to have (from its
+# svm.mounts label); specs in it that are no longer configured are removed.
+# <new-joined> specs not in <old-joined> are added. The optional fourth
+# argument is "1" when the machine carries an svm.mounts label, 0 when it
+# predates it: in that case a failed --remove-volume is ignored, because the
+# machine may never have had that mount.
+# `smolvm machine update -v` / --remove-volume take effect on the next start.
+# Returns 0 if anything changed, 1 if the machine was already up to date,
+# 2 if smolvm rejected an update.
+svm_update_machine_mounts() {
+  local name="$1" old_joined="$2" new_joined="$3" old_recorded="${4:-1}"
+  local old_nl new_nl spec changed=0
+  old_nl="$(printf '%s' "$old_joined" | tr ';' '\n')"
+  new_nl="$(printf '%s' "$new_joined" | tr ';' '\n')"
+
+  if [ -n "$old_nl" ]; then
+    while IFS= read -r spec; do
+      [ -n "$spec" ] || continue
+      if ! printf '%s\n' "$new_nl" | grep -qxF -- "$spec"; then
+        if ! smolvm machine update --name "$name" --remove-volume "$spec" >&2; then
+          [ "$old_recorded" = "1" ] && return 2
+          continue
+        fi
+        changed=1
+      fi
+    done <<< "$old_nl"
+  fi
+
+  if [ -n "$new_nl" ]; then
+    while IFS= read -r spec; do
+      [ -n "$spec" ] || continue
+      if ! printf '%s\n' "$old_nl" | grep -qxF -- "$spec"; then
+        smolvm machine update --name "$name" -v "$spec" >&2 || return 2
+        changed=1
+      fi
+    done <<< "$new_nl"
+  fi
+
+  [ "$changed" = "1" ] && return 0
+  return 1
+}
+
+# Read the svm.mounts label from a machine record (empty if unset).
+svm_machine_mounts_label() {
+  svm_machine_label "$1" svm.mounts
 }
 
 # Populate SVM_ENV_ARGS with --secret-env flags for host vars listed in env.list.
@@ -206,10 +284,20 @@ svm_ensure_machine() {
   state="$(svm_machine_state "$name")"
   created=0
 
+  # Configured mount specs (excluding the CWD), plus their label and hash.
+  svm_collect_config_mount_specs "$cwd"
+  local mounts_label mounts_hash
+  mounts_label="$(svm_mount_specs_join "${SVM_CONFIG_MOUNT_SPECS[@]+"${SVM_CONFIG_MOUNT_SPECS[@]}"}")"
+  mounts_hash="$(svm_mount_specs_hash "${SVM_CONFIG_MOUNT_SPECS[@]+"${SVM_CONFIG_MOUNT_SPECS[@]}"}")"
+
   if [ "$state" = "missing" ]; then
     svm_require_image "$SMOLVM_IMAGE_NAME"
     svm_info "creating VM '$name' for $cwd"
-    svm_collect_mount_args "$cwd"
+    SVM_MOUNT_ARGS=(-v "$cwd:$cwd")
+    local spec
+    for spec in "${SVM_CONFIG_MOUNT_SPECS[@]+"${SVM_CONFIG_MOUNT_SPECS[@]}"}"; do
+      SVM_MOUNT_ARGS+=(-v "$spec")
+    done
 
     local -a net_args extra_args ssh_args
     net_args=()
@@ -239,6 +327,8 @@ svm_ensure_machine() {
       --label svm.managed=1 \
       --label "svm.cwd=$cwd" \
       --label "svm.image=$SMOLVM_IMAGE_NAME" \
+      --label "svm.mounts=$mounts_label" \
+      --label "svm.mounts_hash=$mounts_hash" \
       "${net_args[@]+"${net_args[@]}"}" \
       "${ssh_args[@]+"${ssh_args[@]}"}" \
       "${extra_args[@]+"${extra_args[@]}"}" \
@@ -246,6 +336,28 @@ svm_ensure_machine() {
       -- sleep infinity >&2
     created=1
     state="stopped"
+  else
+    # An existing machine only reads mounts.conf at creation. Reconcile a
+    # stopped machine so mounts changed since then take effect on this start.
+    local current_hash current_label old_recorded rc
+    current_hash="$(svm_machine_label "$name" svm.mounts_hash)"
+    if [ "$current_hash" != "$mounts_hash" ]; then
+      if [ "$state" = "running" ]; then
+        svm_info "warning: mounts.conf changed since VM '$name' was created; stop it (svm stop) and relaunch to apply the new mounts"
+      else
+        current_label="$(svm_machine_mounts_label "$name")"
+        if [ -n "$current_label" ]; then old_recorded=1; else old_recorded=0; fi
+        svm_info "updating mounts for VM '$name'"
+        rc=0
+        svm_update_machine_mounts "$name" "$current_label" "$mounts_label" "$old_recorded" || rc=$?
+        if [ "$rc" = "2" ]; then
+          svm_die "failed to update mounts for VM '$name' (run 'svm reset' to recreate it)"
+        fi
+        smolvm machine update --name "$name" \
+          --label "svm.mounts=$mounts_label" \
+          --label "svm.mounts_hash=$mounts_hash" >&2
+      fi
+    fi
   fi
 
   if [ "$state" != "running" ]; then

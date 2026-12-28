@@ -89,6 +89,7 @@ The guest runs as user `dev` (uid/gid 1000, home `/home/dev`) with passwordless 
 - Only `$PWD` and the explicit entries in `config/mounts.conf` are visible to the agent. Everything else in your home directory (including `~/.ssh`, keychains, other projects) is outside the VM.
 - Launching an agent from `$HOME` (or an ancestor of it, like `/`) is refused because it would mount your whole home directory. Override with `SMOLVM_ALLOW_HOME_MOUNT=1` if you really want that.
 - Config directories are mounted read-write because the agents store credentials and sessions there. Change the mode column in `config/mounts.conf` to `ro` if you want read-only mounts.
+- Adding, removing, or changing an entry in `config/mounts.conf` applies to an existing stopped VM on its next launch (`svm shell`, `svm exec`, or an agent launcher); a running VM picks it up after `svm stop` and the next launch.
 - The agents still have full network access by default and can modify the mounted directories and your current project — the VM boundary protects the rest of the host.
 
 ## Configuration
@@ -108,7 +109,8 @@ SMOLVM_NET_FLAGS="--net --block-private" pi
 ## Lifecycle
 
 - VMs are persistent per working directory and named `svm-<dir>-<hash>`. They stop automatically when the launched agent (`pi`, `oc`, `omp`, `maki`) exits, and are started on demand next time; they keep installed packages/tool state in their own overlay, while agent config/sessions live in the mounted host directories. `svm shell` / `svm exec` leave the VM running until you run `svm stop`.
-- After rebuilding the image (`svm build`) or changing `config/mounts.conf`, existing VMs keep their old image/mounts. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
+- Changing `config/mounts.conf` is picked up automatically on the next launch of a stopped VM: its mounts are reconciled with `smolvm machine update` before it starts. A VM that is still running keeps its mounts until it stops (`svm stop`) and is relaunched.
+- After rebuilding the image (`svm build`), existing VMs keep their old image. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
 - `svm ls` shows each managed VM and its working directory. `svm ls --all` also shows other smolvm machines.
 - Images are published as `~/.smolvms/<name>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
 

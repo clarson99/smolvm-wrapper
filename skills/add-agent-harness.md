@@ -102,8 +102,11 @@ header line naming the agents, and the Layout tree.
 
 ```sh
 svm build          # republish the image with the new harness
-svm rm --all       # (or svm reset per directory) so VMs pick up the new image/mounts
+svm rm --all       # (or svm reset per directory) so VMs pick up the new image
 ```
+
+New `config/mounts.conf` entries do not need this: a stopped VM's mounts are
+reconciled from `mounts.conf` on its next launch.
 
 Then launch the agent in a project directory and confirm it starts and reads the
 host-mounted configuration.
