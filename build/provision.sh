@@ -60,10 +60,12 @@ node = "lts"
 go = "latest"
 rust = "latest"
 python = "latest"
+task = "latest"
+uv = "latest"
 EOF
 
-echo "==> Installing go, rust, python, nodejs via mise"
-mise install --system node@lts go@latest rust@latest python@latest
+echo "==> Installing go, rust, python, nodejs, task, uv via mise"
+mise install --system node@lts go@latest rust@latest python@latest task@latest uv@latest
 mise reshim --system 2>/dev/null || true
 
 # Expose the mise-managed tools to login shells and this build.
@@ -252,4 +254,4 @@ runuser -u dev -- env HOME=/home/dev opencode --version || true
 runuser -u dev -- env HOME=/home/dev omp --version || true
 runuser -u dev -- env HOME=/home/dev maki --version || true
 runuser -u dev -- env HOME=/home/dev smolvm --version || true
-node --version && npm --version && go version && cargo --version && python3 --version && git --version
+node --version && npm --version && go version && cargo --version && python3 --version && git --version && task --version && uv --version
