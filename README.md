@@ -77,17 +77,19 @@ On first launch in a directory, the VM is created with:
   - `maki` — `~/.config/maki`, `~/.local/share/maki`, `~/.local/state/maki`, `~/.cache/maki`, `~/.local/logs/maki`
   - shared provider config the agents import — `~/.claude`, `~/.config/claude`
   - `~/.config/git`, `~/.config/gh` (GitHub CLI credentials; `GH_TOKEN`/`GITHUB_TOKEN` from `config/env.list` are also forwarded)
-  - shared Agent Skills — `~/.agents` (all four agents discover `~/.agents/skills/<name>/SKILL.md`; e.g. the host-side `linear` skill)
+  - shared Agent Skills — `~/.agents` (all four agents discover `~/.agents/skills/<name>/SKILL.md`; e.g. the host-side `linear` and `notion-cli` skills)
 - **Git identity** — `~/.gitconfig` is copied into the VM, and `user.name`/`user.email` are also passed as environment variables.
 - **SSH agent** — forwarded with `--ssh-agent` when `SSH_AUTH_SOCK` is set; private keys are never copied into the VM.
 - **Secrets** — host environment variables listed in `config/env.list` (API keys, tokens) are forwarded per launch with `smolvm --secret-env`, so values are never persisted in the machine record.
 - **Network** — enabled with `--net` by default. Restrict it via `SMOLVM_NET_FLAGS` if desired.
 
-The guest runs as user `dev` (uid/gid 1000, home `/home/dev`) with passwordless `sudo`, Node.js, Python 3, Go, and Rust (installed via [`mise`](https://mise.jdx.dev)), build tools, git/gh, ripgrep, fd, bat, jq, tmux, etc.
+The guest runs as user `dev` (uid/gid 1000, home `/home/dev`) with passwordless `sudo`, Node.js, Python 3, Go, and Rust (installed via [`mise`](https://mise.jdx.dev)), build tools, git/gh, the Notion CLI (`ntn`), ripgrep, fd, bat, jq, tmux, etc.
 
 GitHub CLI (`gh`, installed from the official release with a pinned version override) uses the forwarded `GH_TOKEN`/`GITHUB_TOKEN` or the mounted `~/.config/gh`. Git over HTTPS in the guest is configured to use `gh auth git-credential`.
 
 Linear access uses the host-side skill at `~/.agents/skills/linear/SKILL.md` (mounted at `/home/dev/.agents/skills/linear/SKILL.md`) and the forwarded `LINEAR_API_KEY` secret; the skill talks to Linear's GraphQL API directly, so no per-agent MCP configuration or OAuth login inside the VM is required.
+
+Notion access uses the Notion CLI (`ntn`, installed from the official release with a pinned version override) with the forwarded `NOTION_API_TOKEN` personal access token, plus the host-side skill at `~/.agents/skills/notion-cli/SKILL.md` (mounted at `/home/dev/.agents/skills/notion-cli/SKILL.md`). The CLI talks to Notion's REST API directly, so no per-agent MCP configuration or OAuth login inside the VM is required.
 
 ### Safety notes
 
@@ -107,7 +109,7 @@ Environment variables from `config/smolvm.conf` can be overridden in your shell 
 
 ```sh
 SMOLVM_MEMORY=4096 pi
-OMP_VERSION=19.8.14 PI_VERSION=1.11.0 GH_VERSION=2.108.0 svm build
+OMP_VERSION=19.8.14 PI_VERSION=1.11.0 GH_VERSION=2.108.0 NTN_VERSION=0.23.38 svm build
 SMOLVM_NET_FLAGS="--net --block-private" pi
 ```
 
@@ -127,7 +129,7 @@ bin/smolvm-agent        runs pi/oc/omp/maki inside the directory's VM
 bin/svm                 VM and image management
 lib/common.sh           shared bash helpers
 build/build-image.sh    builds and publishes the image via a temporary smolvm VM
-build/provision.sh      runs inside the build VM (apt packages, mise toolchains, gh, pi, opencode, omp, maki)
+build/provision.sh      runs inside the build VM (apt packages, mise toolchains, gh, ntn, pi, opencode, omp, maki)
 config/smolvm.conf      defaults
 config/mounts.conf      host directories mounted into every agent VM
 config/env.list         env vars forwarded as secrets

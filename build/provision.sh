@@ -80,6 +80,28 @@ tar -xzf "/tmp/${gh_archive}" -C /tmp
 install -m 0755 "/tmp/gh_${gh_version}_linux_${gh_arch}/bin/gh" /usr/local/bin/gh
 rm -rf "/tmp/${gh_archive}" "/tmp/gh_${gh_version}_linux_${gh_arch}" /tmp/gh.sum /tmp/gh.checksums.txt
 
+echo "==> Installing Notion CLI"
+ntn_version="${NTN_VERSION:-}"
+if [ -z "$ntn_version" ] || [ "$ntn_version" = "latest" ]; then
+  ntn_version="$(curl -fsSL https://ntn.dev/latest.txt 2>/dev/null | tr -d '[:space:]' || true)"
+fi
+[ -n "$ntn_version" ] || { echo "could not determine latest Notion CLI version" >&2; exit 1; }
+ntn_version="v${ntn_version#v}"
+case "$(uname -m)" in
+  aarch64|arm64) ntn_target="aarch64-unknown-linux-musl" ;;
+  x86_64|amd64) ntn_target="x86_64-unknown-linux-musl" ;;
+  *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+ntn_archive="ntn-${ntn_target}.tar.gz"
+ntn_url="https://ntn.dev/releases/${ntn_version}/${ntn_archive}"
+echo "    ntn ${ntn_version} (${ntn_target})"
+curl -fsSL "$ntn_url" -o "/tmp/${ntn_archive}"
+curl -fsSL "${ntn_url}.sha256" -o /tmp/ntn.sha256
+(cd /tmp && sha256sum -c /tmp/ntn.sha256)
+tar -xzf "/tmp/${ntn_archive}" -C /tmp
+install -m 0755 "/tmp/ntn-${ntn_target}/ntn" /usr/local/bin/ntn
+rm -rf "/tmp/${ntn_archive}" "/tmp/ntn-${ntn_target}" /tmp/ntn.sha256
+
 echo "==> Installing mise"
 curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
 
@@ -293,6 +315,7 @@ gh --version
 git --version
 go version
 node --version
+ntn --version
 npm --version
 python3 --version
 task --version
