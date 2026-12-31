@@ -44,10 +44,41 @@ apt-get install -y --no-install-recommends \
   zip \
   zlib1g-dev
 
-# gh is in newer Debian releases; install it when available.
-if apt-cache show gh >/dev/null 2>&1; then
-  apt-get install -y --no-install-recommends gh || true
+echo "==> Installing gh"
+resolve_gh_version() {
+  local v
+  v="$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest 2>/dev/null \
+    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' \
+    | head -n1 || true)"
+  if [ -z "$v" ]; then
+    v="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+      https://github.com/cli/cli/releases/latest 2>/dev/null \
+      | sed -n 's#.*/tag/v\{0,1\}##p' | head -n1 || true)"
+  fi
+  printf '%s\n' "$v"
+}
+
+gh_version="${GH_VERSION:-}"
+if [ -z "$gh_version" ] || [ "$gh_version" = "latest" ]; then
+  gh_version="$(resolve_gh_version)"
 fi
+[ -n "$gh_version" ] || { echo "could not determine latest gh version" >&2; exit 1; }
+case "$(uname -m)" in
+  aarch64|arm64) gh_arch="arm64" ;;
+  x86_64|amd64) gh_arch="amd64" ;;
+  *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+gh_archive="gh_${gh_version}_linux_${gh_arch}.tar.gz"
+gh_url="https://github.com/cli/cli/releases/download/v${gh_version}/${gh_archive}"
+echo "    gh v${gh_version} (linux_${gh_arch})"
+curl -fsSL "$gh_url" -o "/tmp/${gh_archive}"
+curl -fsSL "https://github.com/cli/cli/releases/download/v${gh_version}/gh_${gh_version}_checksums.txt" -o /tmp/gh.checksums.txt
+if grep " ${gh_archive}\$" /tmp/gh.checksums.txt >/tmp/gh.sum; then
+  (cd /tmp && sha256sum -c gh.sum)
+fi
+tar -xzf "/tmp/${gh_archive}" -C /tmp
+install -m 0755 "/tmp/gh_${gh_version}_linux_${gh_arch}/bin/gh" /usr/local/bin/gh
+rm -rf "/tmp/${gh_archive}" "/tmp/gh_${gh_version}_linux_${gh_arch}" /tmp/gh.sum /tmp/gh.checksums.txt
 
 echo "==> Installing mise"
 curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
@@ -102,6 +133,9 @@ ln -sf /usr/bin/fdfind /usr/local/bin/fd 2>/dev/null || true
 ln -sf /usr/bin/batcat /usr/local/bin/bat 2>/dev/null || true
 git config --system --add safe.directory '*'
 git config --system init.defaultBranch main
+# Let git push/pull over HTTPS through `gh` using the forwarded GitHub token.
+git config --system --add credential.https://github.com.helper ''
+git config --system --add credential.https://github.com.helper '!gh auth git-credential'
 
 # Keep global npm packages (pi, opencode) on the default PATH rather than in
 # the mise-managed per-version node install directory.
@@ -208,3 +242,4 @@ runuser -u dev -- env HOME=/home/dev opencode --version || true
 runuser -u dev -- env HOME=/home/dev omp --version || true
 runuser -u dev -- env HOME=/home/dev maki --version || true
 node --version && npm --version && go version && cargo --version && python3 --version && git --version
+gh --version

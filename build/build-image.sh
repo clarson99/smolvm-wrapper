@@ -9,6 +9,7 @@
 #   OPENCODE_VERSION    opencode version (default: latest)
 #   OMP_VERSION         omp version (default: latest)
 #   MAKI_VERSION        maki version (default: latest)
+#   GH_VERSION          GitHub CLI version (default: latest)
 #   SMOLVM_BUILD_KEEP=1 keep the temporary build VM for debugging
 set -euo pipefail
 
@@ -61,6 +62,7 @@ exec_env=()
 [ -n "${OPENCODE_VERSION:-}" ] && exec_env+=(-e "OPENCODE_VERSION=$OPENCODE_VERSION")
 [ -n "${OMP_VERSION:-}" ] && exec_env+=(-e "OMP_VERSION=$OMP_VERSION")
 [ -n "${MAKI_VERSION:-}" ] && exec_env+=(-e "MAKI_VERSION=$MAKI_VERSION")
+[ -n "${GH_VERSION:-}" ] && exec_env+=(-e "GH_VERSION=$GH_VERSION")
 smolvm machine exec --name "$build_vm" \
   "${exec_env[@]+"${exec_env[@]}"}" -- bash /tmp/provision.sh
 
