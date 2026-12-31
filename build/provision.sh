@@ -91,10 +91,12 @@ node = "lts"
 go = "latest"
 rust = "latest"
 python = "latest"
+task = "latest"
+uv = "latest"
 EOF
 
-echo "==> Installing go, rust, python, nodejs via mise"
-mise install --system node@lts go@latest rust@latest python@latest
+echo "==> Installing go, rust, python, nodejs, task, uv via mise"
+mise install --system node@lts go@latest rust@latest python@latest task@latest uv@latest
 mise reshim --system 2>/dev/null || true
 
 # Expose the mise-managed tools to login shells and this build.
@@ -225,6 +227,50 @@ tar -xzf "/tmp/${maki_archive}" -C /tmp maki
 install -m 0755 /tmp/maki /usr/local/bin/maki
 rm -f "/tmp/${maki_archive}" /tmp/maki /tmp/maki.sum /tmp/maki.sha256sums.txt
 
+echo "==> Installing smolvm"
+# The full release bundle (wrapper, libkrun/libkrunfw libs, agent rootfs and
+# disk templates) lives in /opt/smolvm; link the wrapper onto the PATH.
+resolve_smolvm_version() {
+  local v
+  v="$(curl -fsSL https://api.github.com/repos/smol-machines/smolvm/releases/latest 2>/dev/null \
+    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' \
+    | head -n1 || true)"
+  if [ -z "$v" ]; then
+    v="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+      https://github.com/smol-machines/smolvm/releases/latest 2>/dev/null \
+      | sed -n 's#.*/tag/v\{0,1\}##p' | head -n1 || true)"
+  fi
+  printf '%s\n' "$v"
+}
+
+smolvm_version="${SMOLVM_VERSION:-}"
+if [ -z "$smolvm_version" ] || [ "$smolvm_version" = "latest" ]; then
+  smolvm_version="$(resolve_smolvm_version)"
+fi
+[ -n "$smolvm_version" ] || { echo "could not determine latest smolvm version" >&2; exit 1; }
+case "$(uname -m)" in
+  aarch64|arm64) smolvm_arch="arm64" ;;
+  x86_64|amd64) smolvm_arch="x86_64" ;;
+  *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+smolvm_archive="smolvm-${smolvm_version}-linux-${smolvm_arch}.tar.gz"
+smolvm_url="https://github.com/smol-machines/smolvm/releases/download/v${smolvm_version}/${smolvm_archive}"
+echo "    smolvm v${smolvm_version} (${smolvm_archive})"
+rm -rf /opt/smolvm /tmp/smolvm-install
+mkdir -p /tmp/smolvm-install
+curl -fsSL "$smolvm_url" -o "/tmp/smolvm-install/${smolvm_archive}"
+curl -fsSL "https://github.com/smol-machines/smolvm/releases/download/v${smolvm_version}/checksums.sha256" -o /tmp/smolvm-install/checksums.sha256
+if grep "  ${smolvm_archive}\$" /tmp/smolvm-install/checksums.sha256 >/tmp/smolvm-install/smolvm.sum; then
+  (cd /tmp/smolvm-install && sha256sum -c smolvm.sum)
+fi
+tar --no-same-owner -xpzf "/tmp/smolvm-install/${smolvm_archive}" -C /tmp/smolvm-install
+mv "/tmp/smolvm-install/smolvm-${smolvm_version}-linux-${smolvm_arch}" /opt/smolvm
+echo "$smolvm_version" > /opt/smolvm/.version
+chmod +x /opt/smolvm/smolvm /opt/smolvm/smolvm-bin
+chmod -R a+rX /opt/smolvm
+ln -sf /opt/smolvm/smolvm /usr/local/bin/smolvm
+rm -rf /tmp/smolvm-install
+
 # Symlink mise shims into /usr/local/bin so commands that inherit smolvm's
 # default PATH (no login shell) still reach the version-managed tools.
 for shim in /usr/local/share/mise/shims/*; do
@@ -241,5 +287,13 @@ runuser -u dev -- env HOME=/home/dev pi --version || true
 runuser -u dev -- env HOME=/home/dev opencode --version || true
 runuser -u dev -- env HOME=/home/dev omp --version || true
 runuser -u dev -- env HOME=/home/dev maki --version || true
-node --version && npm --version && go version && cargo --version && python3 --version && git --version
+runuser -u dev -- env HOME=/home/dev smolvm --version || true
+cargo --version
 gh --version
+git --version
+go version
+node --version
+npm --version
+python3 --version
+task --version
+uv --version
