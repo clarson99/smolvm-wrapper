@@ -80,12 +80,12 @@ func TestConfigDefaultsDoesNotBootstrap(t *testing.T) {
 func TestBootstrapOnFirstLaunch(t *testing.T) {
 	home := t.TempDir()
 	fake := testutil.NewFake()
-	code, out, _ := runCLI(t, fake, home, "ls")
+	code, _, errOut := runCLI(t, fake, home, "ls")
 	if code != 0 {
 		t.Fatalf("code = %d", code)
 	}
-	if !strings.Contains(out, "Welcome to svm!") {
-		t.Errorf("missing quickstart: %q", out)
+	if !strings.Contains(errOut, "Welcome to svm!") {
+		t.Errorf("missing quickstart on stderr: %q", errOut)
 	}
 	if _, err := os.Stat(config.ConfigPath(home)); err != nil {
 		t.Errorf("config.yaml not created: %v", err)

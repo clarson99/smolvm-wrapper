@@ -85,7 +85,9 @@ func (a *App) printConfig(profile string) int {
 		Mounts:           eff.Mounts,
 		ForwardEnvVars:   eff.ForwardEnvVars,
 	}
-	b, err := yaml.Marshal(p)
+	b, err := yaml.Marshal(struct {
+		SVM printableConfig `yaml:"svm"`
+	}{p})
 	if err != nil {
 		fmt.Fprintf(a.errOut, "svm: error: %v\n", err)
 		return 1

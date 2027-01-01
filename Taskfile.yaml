@@ -1,17 +1,19 @@
 version: '3'
 
 vars:
+  SVM_BIN_DIR: "$HOME/.local/bin"
   SVM_CONFIG_DIR: "$HOME/.config/svm"
   SVM_LOG_DIR: "$HOME/.local/logs/svm"
   SVM_IMAGE_DIR: "$HOME/.smolvms"
 
 tasks:
   env-check:
-    desc: verify host deps (go, smolvm)
+    desc: verify host deps (go, smolvm) and PATH
     silent: true
     cmds:
       - command -v go > /dev/null || echo "ERROR go not found on PATH, please install go-lang"
       - command -v smolvm > /dev/null || echo "ERROR smolvm not found on PATH, please install smolvm"
+      - 'case ":${PATH}:" in *":$HOME/.local/bin:"*) ;; *) echo "ERROR $HOME/.local/bin is not on PATH" && exit 1 ;; esac'
 
   build:
     desc: build the svm binary
@@ -36,11 +38,18 @@ tasks:
     cmds:
       - go run . {{.CLI_ARGS}}
 
+  install:
+    desc: Install svm to {{.SVM_BIN_DIR}}/svm
+    deps: [build]
+    cmds:
+      - cp ./svm {{.SVM_BIN_DIR}}/
+
   uninstall:
     desc: remove svm images, config, and logs
-    prompt: "Delete svm images ({{.SVM_IMAGE_DIR}}), config ({{.SVM_CONFIG_DIR}}), and logs ({{.SVM_LOG_DIR}})?"
+    prompt: "Delete svm binary {{.SVM_BIN_DIR}}/svm, images ({{.SVM_IMAGE_DIR}}), config ({{.SVM_CONFIG_DIR}}), and logs ({{.SVM_LOG_DIR}})?"
     cmds:
       - echo "Removing {{.SVM_IMAGE_DIR}}, {{.SVM_CONFIG_DIR}}, {{.SVM_LOG_DIR}}"
+      - rm -f "{{.SVM_BIN_DIR}}/svm"
       - rm -rf "{{.SVM_IMAGE_DIR}}"
       - rm -rf "{{.SVM_CONFIG_DIR}}"
       - rm -rf "{{.SVM_LOG_DIR}}"

@@ -55,11 +55,9 @@ complete -F _svm svm
 func (a *App) emitZshComplete() {
 	fmt.Fprintf(a.out, `#compdef svm
 _svm() {
-  local -a words
-  words=(%s)
-  _describe 'svm' words
+  _arguments '1:command:(%s)'
 }
-_svm "$@"
+compdef _svm svm
 `, a.completeFirstWords())
 }
 

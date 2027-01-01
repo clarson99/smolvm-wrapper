@@ -141,13 +141,25 @@ Setup:
 `
 
 // QuickstartText is printed on first launch and by `svm quickstart`.
-func QuickstartText() string {
+func QuickstartText(shell string) string {
+	var setup string
+	switch shell {
+	case "zsh":
+		setup = "  source <(svm auto-complete zsh)\n  source <(svm shell-source zsh)"
+	case "fish":
+		setup = "  svm auto-complete fish | source\n  svm shell-source fish | source"
+	default:
+		setup = "  source <(svm auto-complete bash)\n  source <(svm shell-source bash)"
+	}
 	return `Welcome to svm!
 
 Config:    ~/.config/svm/config.yaml
 Provision: ~/.config/svm/provision/default.sh
 Images:    ~/.smolvms
 Logs:      ~/.local/logs/svm
+
+Shell setup (` + shell + `): add these two lines to your rc file
+` + setup + `
 
 Quickstart:
   svm build        # build the VM image(s) — do this first

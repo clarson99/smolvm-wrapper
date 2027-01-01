@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"svm/internal/config"
 	"svm/internal/machine"
@@ -54,7 +55,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		fmt.Fprintln(out, Version)
 		return 0
 	case "quickstart":
-		fmt.Fprint(out, QuickstartText())
+		fmt.Fprint(out, QuickstartText(detectShell(environ)))
 		return 0
 	case "config":
 		if len(a) > 1 {
@@ -135,7 +136,8 @@ func loadConfig(home string, environ []string, runner smolvm.CommandRunner, out,
 			fmt.Fprintf(errOut, "svm: error: %v\n", err)
 			return nil, false
 		}
-		fmt.Fprint(out, QuickstartText())
+		// stderr so script-emitting commands stay pipe/source-clean on stdout.
+		fmt.Fprint(errOut, QuickstartText(detectShell(environ)))
 	}
 	cfg, err := config.Load(cfgPath, environ)
 	if err != nil {
@@ -187,4 +189,18 @@ func envValue(environ []string, key string) string {
 		}
 	}
 	return ""
+}
+
+// detectShell names the caller's shell from $SHELL (bash, zsh, or fish).
+func detectShell(environ []string) string {
+	s := envValue(environ, "SHELL")
+	if s == "" {
+		s = os.Getenv("SHELL")
+	}
+	switch filepath.Base(s) {
+	case "zsh", "fish":
+		return filepath.Base(s)
+	default:
+		return "bash"
+	}
 }
