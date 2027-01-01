@@ -49,13 +49,10 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	// Commands that never read or create config.
 	switch a[0] {
 	case "help", "-h", "--help":
-		fmt.Fprint(out, RootHelp)
+		fmt.Fprintf(out, "%s\n%s", QuickstartText(detectShell(environ)), RootHelp)
 		return 0
 	case "--version", "version":
 		fmt.Fprintln(out, Version)
-		return 0
-	case "quickstart":
-		fmt.Fprint(out, QuickstartText(detectShell(environ)))
 		return 0
 	case "config":
 		if len(a) > 1 {

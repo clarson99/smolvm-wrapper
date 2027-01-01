@@ -69,14 +69,14 @@ that is why `config.yaml`/`default.sh`/`provision.sh` are in
 Reserved first-arg words (matched before profile lookup):
 `build`, `images`, `disks`, `ls`, `status`, `sh` (and `shell`), `exec`,
 `stop`, `rm` (and `remove`, `delete`), `clean`, `reset`, `config`, `profile`,
-`quickstart`, `help`, `auto-complete`, `shell-source`, `-h`, `--help`,
+`help`, `auto-complete`, `shell-source`, `-h`, `--help`,
 `--version`. **Any other first arg is treated as a profile name**
 (`svm <profile> [args…]` → `cmdProfileLaunch`); unknown → error listing profiles.
 
 Entry point `Run(ctx, args, in, out, errOut, environ, getwd)`:
 - `home` from `$HOME` (fallback `os.UserHomeDir()`); `cwd` from `getwd` (fallback `os.Getwd()`).
 - Config-load gate: the no-config commands (`help`, `--help`, `-h`, `--version`,
-  `version`, `quickstart`, `config defaults`, `config help`) return before
+  `version`, `config defaults`, `config help`) return before
   touching config. Every other command runs `loadConfig`, which bootstraps when
   the config file is missing (see "Bootstrap"), then loads it.
 - `loadConfig` requires `Which("smolvm")` before bootstrapping.

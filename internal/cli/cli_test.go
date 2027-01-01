@@ -42,7 +42,7 @@ func writeMinimalConfig(t *testing.T, home string) string {
 	return path
 }
 
-func TestHelpAndQuickstartDoNotBootstrap(t *testing.T) {
+func TestHelpDoesNotBootstrap(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "nope")
 	fake := testutil.NewFake()
 	code, out, _ := runCLI(t, fake, home, "help")
@@ -52,16 +52,14 @@ func TestHelpAndQuickstartDoNotBootstrap(t *testing.T) {
 	if !strings.Contains(out, "svm build") {
 		t.Errorf("help output missing build line: %q", out)
 	}
+	if !strings.Contains(out, "Welcome to svm!") {
+		t.Errorf("help output missing quickstart header: %q", out)
+	}
+	if !strings.Contains(out, "~/.local/bin") {
+		t.Errorf("help output missing install path: %q", out)
+	}
 	if _, err := os.Stat(config.ConfigPath(home)); !os.IsNotExist(err) {
 		t.Error("help must not create config")
-	}
-
-	code, out, _ = runCLI(t, fake, home, "quickstart")
-	if code != 0 || !strings.Contains(out, "Welcome to svm!") {
-		t.Errorf("quickstart: code=%d out=%q", code, out)
-	}
-	if _, err := os.Stat(config.ConfigPath(home)); !os.IsNotExist(err) {
-		t.Error("quickstart must not create config")
 	}
 }
 

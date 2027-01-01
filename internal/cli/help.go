@@ -1,48 +1,48 @@
 package cli
 
 // RootHelp is `svm help`.
-const RootHelp = `svm                     Build a VM, start a VM, launch SVM_DEFAULT_EXE in it (alias of 'svm sh')
-svm sh                  Launch SVM_DEFAULT_EXE in this directory's VM (alias of 'svm')
-svm sh bash             Login to a VM with bash
-svm sh help             print shell help message.
-svm quickstart          prints the welcome message and quickstart commands
+const RootHelp = `Usage:
+  svm help                print this help message
 
-svm exec <command...>   Run a command in this directory's VM
-
-svm help                print this help message
-
-svm ls                  list of managed VMs on this host
-svm ls help             print list help
-svm rm <name>           remove a VM by name
-svm rm --all            remove all VMs.
-svm rm help             print rm help
-
-svm build [profile]     build/rebuild the base VM (or a named profile)
-svm build help          print build help
-svm reset               reset the VM used by this project/dir
-svm reset help          print reset help
-
-svm config              reads the ~/.config/svm/config.yaml file, prints default config to stdout
-svm config validate     validate config file
-svm config help         print config help
-svm config defaults     Dont read config file, print default configs to stdout
-svm config <profile>    reads config file, prints the config of the given profile to stdout
-
-svm images              List published VM images
-svm disks [--all]       Show each VM's on-disk usage and the shared image size
-svm status [name]       Show this directory's VM status (or a named VM)
-svm stop [name|--all]   Stop this directory's VM (or a named VM / all)
-svm clean               Delete non-running managed VMs (running are skipped)
-
-svm profile             Prints list of profiles from config files
-svm profile help        print profile help
-svm <profile>           launch a VM with the named profile
-
-svm auto-complete <shell> prints the auto-complete script for your shell
-svm auto-complete help   prints help message for auto-complete and setup instructions
-
-svm shell-source <shell> prints a script to source in your shell, contains helpers and aliases.
-svm shell-source help   prints shell-source help and setup instructions.
+  svm                     Build a VM, start a VM, launch SVM_DEFAULT_EXE in it (alias of 'svm sh')
+  svm sh                  Launch SVM_DEFAULT_EXE in this directory's VM (alias of 'svm')
+  svm sh bash             Login to a VM with bash
+  svm sh help             print shell help message.
+  
+  svm exec <command...>   Run a command in this directory's VM
+  
+  svm ls                  list of managed VMs on this host
+  svm ls help             print list help
+  svm rm <name>           remove a VM by name
+  svm rm --all            remove all VMs.
+  svm rm help             print rm help
+  
+  svm build [profile]     build/rebuild the base VM (or a named profile)
+  svm build help          print build help
+  svm reset               reset the VM used by this project/dir
+  svm reset help          print reset help
+  
+  svm config              reads the ~/.config/svm/config.yaml file, prints default config to stdout
+  svm config validate     validate config file
+  svm config help         print config help
+  svm config defaults     Dont read config file, print default configs to stdout
+  svm config <profile>    reads config file, prints the config of the given profile to stdout
+  
+  svm images              List published VM images
+  svm disks [--all]       Show each VM's on-disk usage and the shared image size
+  svm status [name]       Show this directory's VM status (or a named VM)
+  svm stop [name|--all]   Stop this directory's VM (or a named VM / all)
+  svm clean               Delete non-running managed VMs (running are skipped)
+  
+  svm profile             Prints list of profiles from config files
+  svm profile help        print profile help
+  svm <profile>           launch a VM with the named profile
+  
+  svm auto-complete <shell> prints the auto-complete script for your shell
+  svm auto-complete help   prints help message for auto-complete and setup instructions
+  
+  svm shell-source <shell> prints a script to source in your shell, contains helpers and aliases.
+  svm shell-source help   prints shell-source help and setup instructions.
 `
 
 // ShellHelp is `svm sh help`.
@@ -140,7 +140,7 @@ Setup:
   fish:   svm shell-source fish | source
 `
 
-// QuickstartText is printed on first launch and by `svm quickstart`.
+// QuickstartText is printed on first launch and at the top of `svm help`.
 func QuickstartText(shell string) string {
 	var setup string
 	switch shell {
@@ -153,18 +153,31 @@ func QuickstartText(shell string) string {
 	}
 	return `Welcome to svm!
 
-Config:    ~/.config/svm/config.yaml
-Provision: ~/.config/svm/provision/default.sh
-Images:    ~/.smolvms
-Logs:      ~/.local/logs/svm
+svm, is smollerVM, it is a small opinionated wrapper around smolvm 
+to make creating agent sandboxes easy and safe.  svm gives you a command
+to build a base image and an overlay image for 1 or more agent harneses.
+You get to choose which host dirs are mounted on the VMs so you dont have
+to give you agent access to your full disk.  By default svm mounts your 
+current dir.  svm also refuses to start in your home dir, so you dont accidentally
+share your keys and creds with an agent.  
+
+Paths: 
+  Config:    ~/.config/svm/config.yaml
+  Provision: ~/.config/svm/provision/default.sh
+  Images:    ~/.smolvms
+  Install:   ~/.local/bin
+  Logs:      ~/.local/logs/svm
 
 Shell setup (` + shell + `): add these two lines to your rc file
 ` + setup + `
 
 Quickstart:
   svm build        # build the VM image(s) — do this first
-  svm sh bash      # open a shell in this directory's VM
+  svm sh           # open a shell in this directory's VM
   svm exec <cmd>   # run one command in this directory's VM
+  svm omp          # start the omp agent
   svm ls           # list managed VMs
+  svm stop --all   # stop all VMs
+  svm rm --all.    # delete all VMs
 `
 }
