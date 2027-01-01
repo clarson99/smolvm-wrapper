@@ -342,7 +342,7 @@ installs won't see a new profile from a rebuilt binary. Users must add the new
 
 - `internal/config/config_test.go` → `TestDefaults` hard-codes the profile
   list, base mount count, and forwarded-env count (`5` profiles,
-  `omp|pi|oc|maki` order, `4` mounts, `19` env vars). Update these when the
+  `omp|pi|oc|maki` order, `3` mounts, `19` env vars). Update these when the
   embedded asset changes.
 - `internal/buildimg/build_test.go` → the same-script-reuse test hard-codes
   `[]string{"default","omp","pi","oc","maki"}`. If the new harness inherits

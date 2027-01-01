@@ -21,8 +21,8 @@ func TestDefaults(t *testing.T) {
 	if d.DefaultExe != "bash" {
 		t.Errorf("DefaultExe = %q, want bash", d.DefaultExe)
 	}
-	if got := len(d.Mounts); got != 4 {
-		t.Fatalf("base Mounts = %d, want 4", got)
+	if got := len(d.Mounts); got != 3 {
+		t.Fatalf("base Mounts = %d, want 3", got)
 	}
 	if got := len(d.ForwardEnvVars); got != 19 {
 		t.Errorf("ForwardEnvVars = %d, want 19", got)

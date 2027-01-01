@@ -45,7 +45,6 @@ svm:
 
     MOUNTS:
         - [~/.agents, .agents, rw]
-        - [~/.claude, .claude, rw]
         - [~/.config/git, .config/git, rw]
         - [~/.config/gh, .config/gh, rw]
 
