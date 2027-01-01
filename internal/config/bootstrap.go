@@ -45,10 +45,12 @@ func Bootstrap(home string, environ []string) error {
 	if err := os.WriteFile(cfgPath, embedded.ConfigYAML(), 0o644); err != nil {
 		return err
 	}
-	defaultSH := filepath.Join(ProvisionDir(home), "default.sh")
-	if _, err := os.Stat(defaultSH); err != nil {
-		if err := os.WriteFile(defaultSH, embedded.DefaultSH(), 0o644); err != nil {
-			return err
+	for _, f := range embedded.ProvisionScripts() {
+		target := filepath.Join(ProvisionDir(home), f.Name)
+		if _, err := os.Stat(target); err != nil {
+			if err := os.WriteFile(target, f.Data, 0o644); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -8,7 +8,8 @@ svm:
 
     # Where the provision script lives for this profile. 
     # all scripts concatenated together, in the order listed below.
-    SVM_PROVISION_SCRIPTS: ["~/.config/svm/provision/default.sh"]
+    SVM_PROVISION_SCRIPTS:
+        - "$HOME/.config/svm/provision/default.sh"
 
     # Name prefix of svm managed VMs. i.e. "svm-$SVM_PROFILE_NAME-<project>-<random>"
     SVM_IMAGE_NAME_PREFIX: "svm"
@@ -75,16 +76,22 @@ svm:
         - omp:
             SVM_PROFILE_NAME: omp
             SVM_DEFAULT_EXE: omp
+            SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/omp.sh"
             MOUNTS:
                 - [~/.omp, .omp, rw]
         - pi:
             SVM_PROFILE_NAME: pi
             SVM_DEFAULT_EXE: pi
+            SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/pi.sh"
             MOUNTS:
                 - [~/.pi, .pi, rw]
         - oc:
             SVM_PROFILE_NAME: oc
             SVM_DEFAULT_EXE: oc
+            SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/oc.sh"
             MOUNTS:
                 - [~/.config/opencode, .config/opencode, rw]
                 - [~/.local/share/opencode, .local/share/opencode, rw]
@@ -93,6 +100,8 @@ svm:
         - maki:
             SVM_PROFILE_NAME: maki
             SVM_DEFAULT_EXE: maki
+            SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/maki.sh"
             MOUNTS:
                 - [~/.config/maki, .config/maki, rw]
                 - [~/.local/share/maki, .local/share/maki, rw]

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Runs inside the smolvm build VM (as root) to provision the agent dev image.
-# Invoked by build/build-image.sh. Do not run on the host.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -169,89 +168,6 @@ git config --system --add credential.https://github.com.helper '!gh auth git-cre
 # the mise-managed per-version node install directory.
 npm config set prefix /usr/local
 
-echo "==> Installing pi"
-pi_spec="@earendil-works/pi-coding-agent@${PI_VERSION:-latest}"
-# npm 11+ only runs lifecycle scripts for packages explicitly allowed here.
-npm install -g --allow-scripts=protobufjs "$pi_spec"
-
-echo "==> Installing opencode"
-oc_spec="opencode-ai@${OPENCODE_VERSION:-latest}"
-npm install -g --allow-scripts=opencode-ai "$oc_spec"
-if command -v opencode >/dev/null 2>&1; then
-  ln -sf "$(command -v opencode)" /usr/local/bin/oc
-fi
-
-echo "==> Installing omp"
-resolve_omp_version() {
-  local v
-  v="$(curl -fsSL https://api.github.com/repos/can1357/oh-my-pi/releases/latest 2>/dev/null \
-    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' \
-    | head -n1 || true)"
-  if [ -z "$v" ]; then
-    v="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
-      https://github.com/can1357/oh-my-pi/releases/latest 2>/dev/null \
-      | sed -n 's#.*/tag/v\{0,1\}##p' | head -n1 || true)"
-  fi
-  printf '%s\n' "$v"
-}
-
-omp_version="${OMP_VERSION:-}"
-if [ -z "$omp_version" ] || [ "$omp_version" = "latest" ]; then
-  omp_version="$(resolve_omp_version)"
-fi
-[ -n "$omp_version" ] || { echo "could not determine latest omp version" >&2; exit 1; }
-case "$(uname -m)" in
-  aarch64|arm64) omp_arch="arm64" ;;
-  x86_64|amd64) omp_arch="x64" ;;
-  *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
-esac
-omp_url="https://github.com/can1357/oh-my-pi/releases/download/v${omp_version}/omp-linux-${omp_arch}"
-echo "    omp v${omp_version} (omp-linux-${omp_arch})"
-omp_file="/tmp/omp-linux-${omp_arch}"
-curl -fsSL "$omp_url" -o "$omp_file"
-curl -fsSL "https://github.com/can1357/oh-my-pi/releases/download/v${omp_version}/SHA256SUMS.txt" -o /tmp/omp.SHA256SUMS.txt
-if grep " omp-linux-${omp_arch}\$" /tmp/omp.SHA256SUMS.txt >/tmp/omp.sum; then
-  (cd /tmp && sha256sum -c omp.sum)
-fi
-install -m 0755 "$omp_file" /usr/local/bin/omp
-rm -f "$omp_file" /tmp/omp.sum /tmp/omp.SHA256SUMS.txt
-
-echo "==> Installing maki"
-resolve_maki_version() {
-  local v
-  v="$(curl -fsSL https://api.github.com/repos/tontinton/maki/releases/latest 2>/dev/null \
-    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' \
-    | head -n1 || true)"
-  if [ -z "$v" ]; then
-    v="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
-      https://github.com/tontinton/maki/releases/latest 2>/dev/null \
-      | sed -n 's#.*/tag/v\{0,1\}##p' | head -n1 || true)"
-  fi
-  printf '%s\n' "$v"
-}
-
-maki_version="${MAKI_VERSION:-}"
-if [ -z "$maki_version" ] || [ "$maki_version" = "latest" ]; then
-  maki_version="$(resolve_maki_version)"
-fi
-[ -n "$maki_version" ] || { echo "could not determine latest maki version" >&2; exit 1; }
-case "$(uname -m)" in
-  aarch64|arm64) maki_arch="aarch64" ;;
-  x86_64|amd64) maki_arch="x86_64" ;;
-  *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
-esac
-maki_target="${maki_arch}-unknown-linux-musl"
-maki_archive="maki-v${maki_version}-${maki_target}.tar.gz"
-maki_url="https://github.com/tontinton/maki/releases/download/v${maki_version}/${maki_archive}"
-echo "    maki v${maki_version} (${maki_target})"
-curl -fsSL "$maki_url" -o "/tmp/${maki_archive}"
-curl -fsSL "https://github.com/tontinton/maki/releases/download/v${maki_version}/sha256sums.txt" -o /tmp/maki.sha256sums.txt
-if grep " ${maki_archive}\$" /tmp/maki.sha256sums.txt >/tmp/maki.sum; then
-  (cd /tmp && sha256sum -c maki.sum)
-fi
-tar -xzf "/tmp/${maki_archive}" -C /tmp maki
-install -m 0755 /tmp/maki /usr/local/bin/maki
-rm -f "/tmp/${maki_archive}" /tmp/maki /tmp/maki.sum /tmp/maki.sha256sums.txt
 
 echo "==> Installing smolvm"
 # The full release bundle (wrapper, libkrun/libkrunfw libs, agent rootfs and
@@ -308,19 +224,4 @@ echo "==> Cleaning up"
 npm cache clean --force >/dev/null 2>&1 || true
 rm -rf /root/.npm /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
-echo "==> Installed versions"
-runuser -u "$guest_user" -- env HOME="$guest_home" pi --version || true
-runuser -u "$guest_user" -- env HOME="$guest_home" opencode --version || true
-runuser -u "$guest_user" -- env HOME="$guest_home" omp --version || true
-runuser -u "$guest_user" -- env HOME="$guest_home" maki --version || true
-runuser -u "$guest_user" -- env HOME="$guest_home" smolvm --version || true
-cargo --version
-gh --version
-git --version
-go version
-node --version
-ntn --version
-npm --version
-python3 --version
-task --version
-uv --version
+

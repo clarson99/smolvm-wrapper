@@ -57,11 +57,11 @@ internal/machine/                smolvm machine ops (machine.go), naming (name.g
 internal/smolvm/                 CommandRunner interface + CLI implementation
 internal/buildimg/               `svm build` orchestration (build.go)
 internal/embedded/               go:embed assets (embed.go)
-internal/embedded/assets/        config.yaml, default.sh, provision.sh
+internal/embedded/assets/        config.yaml, provision/*.sh
 ```
 
 `go:embed` requires assets to live under the embedding package's directory —
-that is why `config.yaml`/`default.sh`/`provision.sh` are in
+that is why `config.yaml` and the `provision/*.sh` scripts are in
 `internal/embedded/assets/`, not a top-level `config/`.
 
 ## Command surface & dispatch
@@ -126,7 +126,7 @@ List merge for a named profile:
 - `MOUNTS`: defaults ⊕ profile mounts; dedupe by `host:guest`, profile entry wins
   a mode conflict, order = defaults then profile-only entries (`mergeMounts`).
 - `FORWARD_ENV_VARS`: union preserving defaults-then-extras order (`mergeStrings`).
-- `SVM_PROVISION_SCRIPTS`: replaces the default list when non-empty; inherits otherwise.
+- `SVM_PROVISION_SCRIPTS`: union preserving defaults-then-extras order (`mergeStrings`).
 
 Path expansion (`expandPath`, applied in `Effective`): leading `~`/`~/` → home;
 `$HOME` → home; `$USER` and any other var → `os.Getenv`. Applied to
@@ -152,8 +152,8 @@ When `~/.config/svm/config.yaml` is absent, `loadConfig`:
 1. requires the `smolvm` binary (else error + exit 1);
 2. `Bootstrap` creates `~/.config/svm`, `~/.config/svm/provision`,
    image dir (`$SVM_IMAGE_DIR` or `~/.smolvms`), and log dir
-   (`$HOME/.local/logs/svm`), then writes embedded `config.yaml` and
-   `default.sh` (0644) if missing — idempotent;
+   (`$HOME/.local/logs/svm`), then writes embedded `config.yaml` and every
+   `provision/*.sh` (0644) if missing — idempotent;
 3. prints the quickstart text **to stderr** (so script-emitting commands stay
    stdout-clean), then loads the fresh config.
 
@@ -238,21 +238,27 @@ into the build VM: `PI_VERSION`,
 `SVM_GUEST_HOME`.
 
 Process per distinct provision-script set: create a temp build VM from
-`SVM_BASE_IMAGE`, `machine cp` the embedded `provision.sh` and the concatenated
-profile provision scripts, run them, `machine stop`, `pack create --from-vm …
---no-sign --cpus … --mem … -o <tmp>/out`, then atomically publish the
-`.smolmachine` sidecar (tmp file + `os.Rename`). When building all profiles,
-profiles whose effective `SVM_PROVISION_SCRIPTS` equals the default's reuse the
-default image by file **copy** (not hardlink); `svm build <profile>` always
-provisions that one profile. Cleanup of the build VM/tmpdir unless
+`SVM_BASE_IMAGE`, `machine cp` the concatenated `SVM_PROVISION_SCRIPTS` (in
+list order) as a single script, run it — passing `SVM_GUEST_USER`,
+`SVM_GUEST_HOME`, and the build version vars — then `machine stop`, `pack
+create --from-vm … --no-sign --cpus … --mem … -o <tmp>/out`, then atomically
+publish the `.smolmachine` sidecar (tmp file + `os.Rename`). When building all
+profiles, profiles whose effective `SVM_PROVISION_SCRIPTS` equals the default's
+reuse the default image by file **copy** (not hardlink); `svm build <profile>`
+always provisions that one profile. Cleanup of the build VM/tmpdir unless
 `SVM_BUILD_KEEP=1`.
 
 ## Embedded assets (`internal/embedded`)
 
-`embed.go` exposes `ConfigYAML()`, `DefaultSH()`, `ProvisionSH()` via
-`//go:embed assets/*`. The embedded `config.yaml` is written **verbatim** on
-first launch (comments preserve). `svm config defaults` returns these verbatim
-bytes; `svm config`/`svm config <profile>` are program-marshaled (no comments).
+`embed.go` exposes `ConfigYAML()` and `ProvisionScripts()` (a `[]ProvisionScript`
+of `{Name, Data}`, one per `assets/provision/*.sh`, sorted by name) via
+`//go:embed assets/config.yaml assets/provision/*.sh`. The embedded `config.yaml`
+is written **verbatim** on first launch (comments preserve), and every embedded
+provision script is written under `~/.config/svm/provision/`. `svm config
+defaults` returns the config verbatim bytes; `svm config`/`svm config <profile>`
+are program-marshaled (no comments). `svm reset config` and `svm reset scripts`
+restore the embedded `config.yaml` and `provision/*.sh` respectively, backing up
+the previous file as `<file>.<timestamp>.bak`.
 
 ## shell-source & completion (`internal/cli`)
 
@@ -296,11 +302,14 @@ automatically (see step 2).
 
 ### 1. Install the binary in the guest image
 
-In `internal/embedded/assets/provision.sh`, add an install block that puts the
-agent on the guest PATH (existing blocks install to `/usr/local/bin`; e.g.
-`opencode` is also symlinked to `/usr/local/bin/oc`). Follow the `omp`/`maki`
-pattern: resolve a version, download the release, verify the checksum, install,
-and add a line to the end-of-script "Installed versions" dump.
+Add a new `internal/embedded/assets/provision/<name>.sh` that puts the agent on
+the guest PATH (existing blocks install to `/usr/local/bin`; e.g. `opencode` is
+also symlinked to `/usr/local/bin/oc`). Follow the `omp`/`maki` pattern: resolve
+a version, download the release, verify the checksum, install. `default.sh`
+installs the shared toolchain (git, curl, node/npm via mise, gh, smolvm, …) and
+runs first, so an agent script only needs its own install steps. `go:embed
+assets/provision/*.sh` in `embed.go` picks the new script up automatically, and
+`svm reset scripts`/bootstrap will write it.
 
 Version-pinning convention: the block reads `${NAME_VERSION:-latest}` (e.g.
 `${MAKI_VERSION:-latest}`) so hosts can pin at build time. To make `svm build`
@@ -315,6 +324,8 @@ In `internal/embedded/assets/config.yaml` add an entry under `PROFILES:`:
     - <name>:
         SVM_PROFILE_NAME: <name>
         SVM_DEFAULT_EXE: <name>          # binary run in the guest by `svm <name>`
+        SVM_PROVISION_SCRIPTS:
+            - "$HOME/.config/svm/provision/<name>.sh"    # appended to inherited default.sh
         MOUNTS:
             - [~/.<name>, .<name>, rw]   # agent config/state, created on demand
         # FORWARD_ENV_VARS: [SOME_KEY]   # optional extra secrets for this agent
@@ -349,10 +360,12 @@ installs won't see a new profile from a rebuilt binary. Users must add the new
   list, base mount count, and forwarded-env count (`5` profiles,
   `omp|pi|oc|maki` order, `3` mounts, `19` env vars). Update these when the
   embedded asset changes.
-- `internal/buildimg/build_test.go` → the same-script-reuse test hard-codes
-  `[]string{"default","omp","pi","oc","maki"}`. If the new harness inherits
-  the default provision list, add it there; if you give it its own
-  `SVM_PROVISION_SCRIPTS`, assert a **second** dedicated build VM instead.
+- `internal/buildimg/build_test.go` → `TestBuildAllProfiles` builds every
+  profile and asserts one dedicated build VM per profile (each profile has a
+  distinct `SVM_PROVISION_SCRIPTS` list: `default.sh` plus its agent script).
+  `writeProvisionScripts` seeds all five script files; a profile without an
+  agent script (like `default`) lists only `default.sh`. Update the profile
+  count if you add or remove a harness.
 - `internal/cli/cli_test.go` exercises profiles generically via `omp`
   (`TestProfileLaunchStopsOnExit`, `TestBareSvmHonorsDefaultExe`) — no golden
   `shell-source`/`auto-complete` assertion exists today, so a new profile needs
@@ -360,8 +373,8 @@ installs won't see a new profile from a rebuilt binary. Users must add the new
   for the new profile if you want explicit coverage.
 - Run `task test` (`go vet ./...` + `go test ./...`).
 
-`provision.sh` has no host-side unit test (it runs only inside the build VM).
-Syntax-check with `bash -n`, then verify end-to-end with a one-off
+`provision/*.sh` have no host-side unit test (they run only inside the build
+VM). Syntax-check with `bash -n`, then verify end-to-end with a one-off
 `svm build <name>` (real smolvm VM, minute-scale).
 
 ## Footguns / gotchas

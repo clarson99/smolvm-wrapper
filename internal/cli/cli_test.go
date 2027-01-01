@@ -42,6 +42,106 @@ func writeMinimalConfig(t *testing.T, home string) string {
 	return path
 }
 
+func TestResetConfigBacksUpAndRestores(t *testing.T) {
+	home := t.TempDir()
+	writeMinimalConfig(t, home)
+	fake := testutil.NewFake()
+	code, out, _ := runCLI(t, fake, home, "reset", "config")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if !strings.Contains(out, "config reset") {
+		t.Errorf("output = %q", out)
+	}
+	// The old file was backed up and the built-in one written in its place.
+	baks, err := filepath.Glob(filepath.Join(home, ".config", "svm", "config.yaml.*.bak"))
+	if err != nil || len(baks) != 1 {
+		t.Fatalf("backup files = %v, err = %v (want exactly one)", baks, err)
+	}
+	data, err := os.ReadFile(config.ConfigPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "SVM_IMAGE_NAME_PREFIX") {
+		t.Error("config.yaml was not restored to built-in defaults")
+	}
+}
+
+func TestResetScriptsBacksUpAndRestores(t *testing.T) {
+	home := t.TempDir()
+	writeMinimalConfig(t, home)
+	dir := filepath.Join(home, ".config", "svm", "provision")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Seed a script so the reset backs it up.
+	if err := os.WriteFile(filepath.Join(dir, "default.sh"), []byte("#!/bin/sh\n# old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := testutil.NewFake()
+	code, out, _ := runCLI(t, fake, home, "reset", "scripts")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if !strings.Contains(out, "provision scripts reset") {
+		t.Errorf("output = %q", out)
+	}
+	baks, err := filepath.Glob(filepath.Join(dir, "default.sh.*.bak"))
+	if err != nil || len(baks) != 1 {
+		t.Fatalf("backup files = %v, err = %v (want exactly one)", baks, err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "default.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "Installing common developer tooling") {
+		t.Error("default.sh was not restored to the built-in script")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "omp.sh")); err != nil {
+		t.Errorf("omp.sh not written: %v", err)
+	}
+}
+
+func TestResetUsage(t *testing.T) {
+	home := t.TempDir()
+	writeMinimalConfig(t, home)
+	fake := testutil.NewFake()
+	code, _, errOut := runCLI(t, fake, home, "reset")
+	if code != 2 {
+		t.Fatalf("code = %d, want 2", code)
+	}
+	if !strings.Contains(errOut, "svm reset vm") {
+		t.Errorf("stderr = %q", errOut)
+	}
+}
+
+func TestResetVMDefaultProfile(t *testing.T) {
+	home := t.TempDir()
+	writeMinimalConfig(t, home)
+	fake := testutil.NewFake()
+	code, out, _ := runCLI(t, fake, home, "reset", "vm")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if !strings.Contains(out, "No VM for /projects/foo (svm-default-") {
+		t.Errorf("output = %q", out)
+	}
+}
+
+func TestResetVMProfileFlag(t *testing.T) {
+	home := t.TempDir()
+	writeMinimalConfig(t, home)
+	fake := testutil.NewFake()
+	code, out, _ := runCLI(t, fake, home, "reset", "vm", "--profile", "omp")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if !strings.Contains(out, "No VM for /projects/foo (svm-omp-") {
+		t.Errorf("output = %q", out)
+	}
+}
+
 func TestHelpDoesNotBootstrap(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "nope")
 	fake := testutil.NewFake()

@@ -28,8 +28,11 @@ const RootHelp = `Usage:
   svm build [-p profile]  build/rebuild the VM of the given profile.
   svm build help          print build help
 
-  svm reset               reset the VM used by this project/dir
-  svm reset help          print reset help
+  svm reset vm                     reset the VM used by this project/dir
+  svm reset vm --profile <profile> reset the named profile's VM
+  svm reset config                 back up and restore ~/.config/svm/config.yaml
+  svm reset scripts                back up and restore ~/.config/svm/provision/*.sh
+  svm reset help                   print reset help
 
   svm config              reads the ~/.config/svm/config.yaml file, prints default config to stdout
   svm config validate     validate config file
@@ -106,11 +109,16 @@ Usage:
 `
 
 // ResetHelp is `svm reset help`.
-const ResetHelp = `Delete this directory's VM so it is recreated from the current image on next launch.
+const ResetHelp = `Reset this directory's VM, the config file, or the bundled provision scripts.
 
 Usage:
-  svm reset          reset this directory's VM
-  svm reset help     print this message
+  svm reset vm                      reset this directory's VM (default profile)
+  svm reset vm --profile <profile>  reset the named profile's VM
+  svm reset config                  back up ~/.config/svm/config.yaml and restore the built-in one
+  svm reset scripts                 back up ~/.config/svm/provision/*.sh and restore the built-in ones
+  svm reset help                    print this message
+
+The existing file is renamed to <file>.<timestamp>.bak before it is replaced.
 `
 
 // ProfileHelp is `svm profile help`.

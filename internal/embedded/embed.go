@@ -4,9 +4,10 @@ package embedded
 import (
 	"embed"
 	"fmt"
+	"sort"
 )
 
-//go:embed assets/*
+//go:embed assets/config.yaml assets/provision/*.sh
 var FS embed.FS
 
 func read(name string) []byte {
@@ -20,8 +21,31 @@ func read(name string) []byte {
 // ConfigYAML returns the canonical built-in config.yaml.
 func ConfigYAML() []byte { return read("assets/config.yaml") }
 
-// DefaultSH returns the default profile provision script template.
-func DefaultSH() []byte { return read("assets/default.sh") }
+// ProvisionScript is one bundled per-profile provision script.
+type ProvisionScript struct {
+	Name string
+	Data []byte
+}
 
-// ProvisionSH returns the base image provision script (build VM, as root).
-func ProvisionSH() []byte { return read("assets/provision.sh") }
+// ProvisionScripts returns every bundled provision script, sorted by name.
+// These are written to ~/.config/svm/provision/ on bootstrap and by
+// `svm reset scripts`; the per-profile SVM_PROVISION_SCRIPTS list in
+// config.yaml decides which of them a build concatenates and runs.
+func ProvisionScripts() []ProvisionScript {
+	entries, err := FS.ReadDir("assets/provision")
+	if err != nil {
+		panic(fmt.Sprintf("embedded assets/provision unreadable: %v", err))
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	out := make([]ProvisionScript, 0, len(names))
+	for _, n := range names {
+		out = append(out, ProvisionScript{Name: n, Data: read("assets/provision/" + n)})
+	}
+	return out
+}

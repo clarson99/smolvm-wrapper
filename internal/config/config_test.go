@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -104,8 +105,30 @@ svm:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ep.ProvisionScripts) != 1 || ep.ProvisionScripts[0] != "/home/u/.pi.sh" {
-		t.Errorf("pi ProvisionScripts = %v (want profile replacement)", ep.ProvisionScripts)
+	want := []string{"/home/u/.config/svm/provision/default.sh", "/home/u/.pi.sh"}
+	if !slices.Equal(ep.ProvisionScripts, want) {
+		t.Errorf("pi ProvisionScripts = %v (want inherited + appended)", ep.ProvisionScripts)
+	}
+}
+
+func TestEmbeddedProfileProvisionScripts(t *testing.T) {
+	d := Defaults()
+	home := "/home/u"
+	want := map[string][]string{
+		"default": {home + "/.config/svm/provision/default.sh"},
+		"omp":     {home + "/.config/svm/provision/default.sh", home + "/.config/svm/provision/omp.sh"},
+		"pi":      {home + "/.config/svm/provision/default.sh", home + "/.config/svm/provision/pi.sh"},
+		"oc":      {home + "/.config/svm/provision/default.sh", home + "/.config/svm/provision/oc.sh"},
+		"maki":    {home + "/.config/svm/provision/default.sh", home + "/.config/svm/provision/maki.sh"},
+	}
+	for _, p := range []string{"default", "omp", "pi", "oc", "maki"} {
+		e, err := d.Effective(p, home)
+		if err != nil {
+			t.Fatalf("Effective(%q): %v", p, err)
+		}
+		if !slices.Equal(e.ProvisionScripts, want[p]) {
+			t.Errorf("%s ProvisionScripts = %v, want %v", p, e.ProvisionScripts, want[p])
+		}
 	}
 }
 

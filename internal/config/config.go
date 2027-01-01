@@ -247,9 +247,7 @@ func (s *SVM) profileIndex(name string) int {
 
 func mergeProfile(v *SVM, o *ProfileOverrides) {
 	setIfNotEmpty(&v.DefaultExe, o.DefaultExe)
-	if len(o.ProvisionScripts) > 0 {
-		v.ProvisionScripts = append([]string(nil), o.ProvisionScripts...)
-	}
+	v.ProvisionScripts = mergeStrings(v.ProvisionScripts, o.ProvisionScripts)
 	setIfNotEmpty(&v.ImageNamePrefix, o.ImageNamePrefix)
 	setIfNotEmpty(&v.MountCwd, o.MountCwd)
 	setIfNotEmpty(&v.LogDir, o.LogDir)

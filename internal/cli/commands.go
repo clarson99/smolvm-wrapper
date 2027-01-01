@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"svm/internal/buildimg"
 	"svm/internal/config"
@@ -274,8 +275,45 @@ func (a *App) cmdClean() int {
 	return 0
 }
 
-func (a *App) cmdReset(_ []string) int {
-	eff, err := a.effective(config.DefaultProfile)
+func (a *App) cmdReset(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(a.errOut, "usage: svm reset vm|config|scripts")
+		return 2
+	}
+	switch args[0] {
+	case "help":
+		fmt.Fprint(a.out, ResetHelp)
+		return 0
+	case "vm":
+		return a.cmdResetVM(args[1:])
+	case "config":
+		return a.cmdResetConfig()
+	case "scripts":
+		return a.cmdResetScripts()
+	default:
+		fmt.Fprintln(a.errOut, "usage: svm reset vm|config|scripts")
+		return 2
+	}
+}
+
+func (a *App) cmdResetVM(args []string) int {
+	profile := config.DefaultProfile
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "-p", "--profile":
+			if i+1 >= len(args) {
+				fmt.Fprintln(a.errOut, "usage: svm reset vm [--profile <profile>]")
+				return 2
+			}
+			profile = args[i+1]
+			i++
+		default:
+			fmt.Fprintln(a.errOut, "usage: svm reset vm [--profile <profile>]")
+			return 2
+		}
+	}
+
+	eff, err := a.effective(profile)
 	if err != nil {
 		return a.err(err)
 	}
@@ -290,6 +328,45 @@ func (a *App) cmdReset(_ []string) int {
 	}
 	fmt.Fprintf(a.out, "VM %s removed; it will be recreated from the current image on next launch.\n", name)
 	return 0
+}
+
+func (a *App) cmdResetConfig() int {
+	path := config.ConfigPath(a.home)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return a.err(err)
+	}
+	if err := backupAndWrite(path, embedded.ConfigYAML(), 0o644, time.Now().Format("20060102-150405")); err != nil {
+		return a.err(err)
+	}
+	fmt.Fprintf(a.out, "config reset: %s\n", path)
+	return 0
+}
+
+func (a *App) cmdResetScripts() int {
+	dir := config.ProvisionDir(a.home)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return a.err(err)
+	}
+	when := time.Now().Format("20060102-150405")
+	for _, f := range embedded.ProvisionScripts() {
+		if err := backupAndWrite(filepath.Join(dir, f.Name), f.Data, 0o644, when); err != nil {
+			return a.err(err)
+		}
+	}
+	fmt.Fprintf(a.out, "provision scripts reset: %s\n", dir)
+	return 0
+}
+
+// backupAndWrite renames an existing file to <path>.<when>.bak, then writes
+// data at path. A missing file is a plain write with no backup.
+func backupAndWrite(path string, data []byte, mode os.FileMode, when string) error {
+	if _, err := os.Stat(path); err == nil {
+		backup := fmt.Sprintf("%s.%s.bak", path, when)
+		if err := os.Rename(path, backup); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, data, mode)
 }
 
 // --- listing ----------------------------------------------------------------

@@ -68,15 +68,22 @@ func TestBuildSingleProfile(t *testing.T) {
 	}
 }
 
-func TestBuildAllReusesDefaultPack(t *testing.T) {
+func writeProvisionScripts(t *testing.T, home string) {
+	t.Helper()
+	dir := filepath.Join(home, ".config", "svm", "provision")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"default.sh", "omp.sh", "pi.sh", "oc.sh", "maki.sh"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBuildAllProfiles(t *testing.T) {
 	home := t.TempDir()
-	prov := filepath.Join(home, ".config", "svm", "provision", "default.sh")
-	if err := os.MkdirAll(filepath.Dir(prov), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(prov, []byte("#!/bin/sh\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeProvisionScripts(t, home)
 
 	fake := testutil.NewFake()
 	fake.PackSidecar = true
@@ -84,10 +91,10 @@ func TestBuildAllReusesDefaultPack(t *testing.T) {
 	if err := Build(context.Background(), fake, config.Defaults(), "", home, nil, false, quiet()); err != nil {
 		t.Fatal(err)
 	}
-	// Only the default profile has a distinct build VM; omp/pi/oc/maki inherit
-	// default's provision scripts and reuse its pack.
-	if fake.CountCalls("machine", "create") != 1 {
-		t.Errorf("created %d build VMs, want 1", fake.CountCalls("machine", "create"))
+	// Each profile has its own distinct provision-script list (default.sh plus
+	// its agent script), so every profile gets a dedicated build VM.
+	if fake.CountCalls("machine", "create") != 5 {
+		t.Errorf("created %d build VMs, want 5", fake.CountCalls("machine", "create"))
 	}
 	for _, p := range []string{"default", "omp", "pi", "oc", "maki"} {
 		img := filepath.Join(home, ".smolvms", "svm-"+p+".smolmachine")

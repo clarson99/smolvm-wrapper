@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"svm/internal/config"
-	"svm/internal/embedded"
 	"svm/internal/machine"
 	"svm/internal/smolvm"
 )
@@ -97,8 +96,9 @@ func provisionAndPack(ctx context.Context, r smolvm.CommandRunner, eff *config.E
 		}
 	}()
 
+	logf("svm: provision scripts for '%s': %s\n", eff.Profile, strings.Join(eff.ProvisionScripts, ", "))
 	provPath := filepath.Join(tmpDir, "provision.sh")
-	if err := os.WriteFile(provPath, embedded.ProvisionSH(), 0o755); err != nil {
+	if err := concatenateScripts(eff.ProvisionScripts, provPath); err != nil {
 		return "", err
 	}
 
@@ -116,28 +116,14 @@ func provisionAndPack(ctx context.Context, r smolvm.CommandRunner, eff *config.E
 	}
 
 	logf("svm: provisioning dev tooling and agent harnesses (this takes a few minutes)\n")
-	baseArgs := []string{"machine", "exec", "--name", buildVM,
+	execArgs := []string{"machine", "exec", "--name", buildVM,
 		"-e", "SVM_GUEST_USER=" + eff.GuestUser,
 		"-e", "SVM_GUEST_HOME=" + eff.GuestHome,
 	}
-	baseArgs = append(baseArgs, versionEnv(environ)...)
-	baseArgs = append(baseArgs, "bash", "/tmp/provision.sh")
-	if err := r.RunPassthrough(ctx, baseArgs...); err != nil {
+	execArgs = append(execArgs, versionEnv(environ)...)
+	execArgs = append(execArgs, "bash", "/tmp/provision.sh")
+	if err := r.RunPassthrough(ctx, execArgs...); err != nil {
 		return "", err
-	}
-
-	if len(eff.ProvisionScripts) > 0 {
-		profileScript := filepath.Join(tmpDir, "profile-provision.sh")
-		if err := concatenateScripts(eff.ProvisionScripts, profileScript); err != nil {
-			return "", err
-		}
-		if _, err := r.Run(ctx, "machine", "cp", profileScript, buildVM+":/tmp/profile-provision.sh"); err != nil {
-			return "", err
-		}
-		logf("svm: applying provision scripts for profile '%s'\n", eff.Profile)
-		if err := r.RunPassthrough(ctx, "machine", "exec", "--name", buildVM, "bash", "/tmp/profile-provision.sh"); err != nil {
-			return "", err
-		}
 	}
 
 	if dirs := mountGuestDirs(eff); len(dirs) > 0 {
