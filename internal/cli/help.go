@@ -5,6 +5,11 @@ const RootHelp = `Usage:
   svm help                print this help message
 
   svm                     Alias of 'svm sh'
+  svm <profile>           launch a VM with the default exe specified in the profile.
+  
+  svm profile             List the profiles from config files
+  svm profile help        print profile help
+
   svm sh                  Launch bash in the default VM.
   svm sh [-p profile]     Launch bash in the VM of the given profile.
   svm sh help             print shell help message.
@@ -14,18 +19,16 @@ const RootHelp = `Usage:
   
   svm ls                  list of managed VMs on this host
   svm ls help             print list help
+
   svm rm <name>           remove a VM by name
   svm rm --all            remove all VMs.
   svm rm help             print rm help
   
   svm build [profile]     build/rebuild the base VM (or a named profile)
   svm build help          print build help
+
   svm reset               reset the VM used by this project/dir
   svm reset help          print reset help
-  
-  svm profile             Prints list of profiles from config files
-  svm profile help        print profile help
-  svm <profile>           launch a VM with the named profile
 
   svm config              reads the ~/.config/svm/config.yaml file, prints default config to stdout
   svm config validate     validate config file
