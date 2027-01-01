@@ -309,3 +309,35 @@ func TestShProfileFlag(t *testing.T) {
 		})
 	}
 }
+func TestExecProfileFlag(t *testing.T) {
+	for _, flag := range []string{"-p", "--profile"} {
+		t.Run(flag, func(t *testing.T) {
+			home := t.TempDir()
+			writeMinimalConfig(t, home)
+			if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fake := testutil.NewFake()
+
+			code, _, errOut := runCLI(t, fake, home, "exec", flag, "omp", "df", "-h")
+			if code != 0 {
+				t.Fatalf("code = %d stderr=%q", code, errOut)
+			}
+			var ranDf bool
+			for _, c := range fake.Passthroughs {
+				if len(c) >= 2 && c[len(c)-2] == "df" && c[len(c)-1] == "-h" {
+					ranDf = true
+				}
+			}
+			if !ranDf {
+				t.Errorf("passthroughs = %v, want a df -h exec in the omp VM", fake.Passthroughs)
+			}
+			if c := fake.FindCall("machine", "stop", "--name"); c != nil {
+				t.Errorf("svm exec -p must not stop the VM: %v", c)
+			}
+		})
+	}
+}

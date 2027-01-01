@@ -89,8 +89,9 @@ Entry point `Run(ctx, args, in, out, errOut, environ, getwd)`:
 - `svm sh -p <profile>` / `svm sh --profile <profile>` → open a `bash -l` shell
   in that profile's VM (`launchShell`). No flag → default profile. `svm sh help`
   prints shell help; any other arg → usage error (2).
-- `svm exec <cmd…>` → run `<cmd…>` in the default VM (strips a leading `--`;
-  requires ≥1 arg).
+- `svm exec [-p <profile>|--profile <profile>] <cmd…>` → run `<cmd…>` in the
+  default VM (or the named profile's VM with `-p`/`--profile`); strips a
+  leading `--`; requires ≥1 arg.
 - `svm <profile> [args…]` → run that profile's `SVM_DEFAULT_EXE` in its VM.
 - **Stop-on-exit is only for `svm <profile>`**: after Exec returns it calls
   `StopForce`. `svm`, `svm sh` (with or without `-p`), and `svm exec` all leave

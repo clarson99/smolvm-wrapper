@@ -9,7 +9,8 @@ const RootHelp = `Usage:
   svm sh [-p profile]     Launch bash in the VM of the given profile.
   svm sh help             print shell help message.
   
-  svm exec <command...>   Run a command in the default VM.
+  svm exec <command...>                Run a command in the default VM.
+  svm exec [-p profile] <command...>   Run a command in the VM of the given profile.
   
   svm ls                  list of managed VMs on this host
   svm ls help             print list help

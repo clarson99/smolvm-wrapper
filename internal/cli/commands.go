@@ -130,14 +130,27 @@ func (a *App) cmdSh(args []string) int {
 }
 
 func (a *App) cmdExec(args []string) int {
+	profile := config.DefaultProfile
+	for len(args) >= 2 && (args[0] == "-p" || args[0] == "--profile") {
+		profile = args[1]
+		args = args[2:]
+	}
+	if len(args) == 1 && (args[0] == "-p" || args[0] == "--profile") {
+		fmt.Fprintln(a.errOut, "usage: svm exec [-p|--profile <profile>] <command...>")
+		return 2
+	}
 	if len(args) > 0 && args[0] == "--" {
 		args = args[1:]
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(a.errOut, "usage: svm exec <command...>")
+		fmt.Fprintln(a.errOut, "usage: svm exec [-p|--profile <profile>] <command...>")
 		return 2
 	}
-	return a.launchDefault(args, false)
+	eff, err := a.effective(profile)
+	if err != nil {
+		return a.err(err)
+	}
+	return a.launch(eff, args, false)
 }
 
 func (a *App) cmdStop(args []string) int {
@@ -491,14 +504,6 @@ func (a *App) cmdProfileLaunch(profile string, args []string) int {
 }
 
 // --- shared exec plumbing ---------------------------------------------------
-
-func (a *App) launchDefault(cmd []string, stopOnExit bool) int {
-	eff, err := a.effective(config.DefaultProfile)
-	if err != nil {
-		return a.err(err)
-	}
-	return a.launch(eff, cmd, stopOnExit)
-}
 
 // launchDefaultExe runs the default profile's SVM_DEFAULT_EXE in its VM.
 func (a *App) launchDefaultExe() int {
