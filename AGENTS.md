@@ -84,15 +84,17 @@ Entry point `Run(ctx, args, in, out, errOut, environ, getwd)`:
 ### Launch semantics (important)
 
 - `svm` and `svm sh` (no args) → `launchDefaultExe`: run the default profile's
-  `SVM_DEFAULT_EXE` in the VM. `bash` is special-cased to `bash -l`; any other
+  `SVM_DEFAULT_EXE` in its VM. `bash` is special-cased to `bash -l`; any other
   exe runs as-is.
-- `svm sh bash` → `bash -l` in the default VM. `svm sh <other>` → usage error (2).
+- `svm sh -p <profile>` / `svm sh --profile <profile>` → open a `bash -l` shell
+  in that profile's VM (`launchShell`). No flag → default profile. `svm sh help`
+  prints shell help; any other arg → usage error (2).
 - `svm exec <cmd…>` → run `<cmd…>` in the default VM (strips a leading `--`;
   requires ≥1 arg).
 - `svm <profile> [args…]` → run that profile's `SVM_DEFAULT_EXE` in its VM.
 - **Stop-on-exit is only for `svm <profile>`**: after Exec returns it calls
-  `StopForce`. `svm`, `svm sh`, `svm sh bash`, and `svm exec` all leave the VM
-  running (`stopOnExit=false` through `launchDefault`/`launchDefaultExe`).
+  `StopForce`. `svm`, `svm sh` (with or without `-p`), and `svm exec` all leave
+  the VM running (`stopOnExit=false` through `launchDefault`/`launchShell`).
 
 The other lifecycle commands (`stop`, `rm`, `clean`, `reset`) operate on the
 default-profile VM for `$PWD` when given no name, and take a name or `--all`
@@ -254,7 +256,7 @@ bytes; `svm config`/`svm config <profile>` are program-marshaled (no comments).
 - `svm shell-source bash|zsh|fish` prints launcher functions for every named
   profile except `default` (`pi() { svm pi "$@"; }` / fish `function pi; svm pi
   $argv; end`) plus static aliases: `svmbuild`, `svmclean`, `svmimages`,
-  `svmls`, `svmstatus`, `svmsh` (→ `svm sh bash`), `svmstop`, `svmrm`,
+  `svmls`, `svmstatus`, `svmsh` (→ `svm sh`), `svmstop`, `svmrm`,
   `svmreset`, `svmdisks`. `svm` is invoked bare (assumed on PATH).
 - `svm auto-complete bash|zsh|fish` completes top-level reserved words + named
   profiles.
@@ -369,9 +371,9 @@ Syntax-check with `bash -n`, then verify end-to-end with a one-off
   new script/print commands stdout-clean.
 - **Exit codes**: distinguish 1 (operation/user error) from 2 (usage). `svm
   <profile>` propagates the guest command's exit code.
-- **`svm` vs `svm sh bash`**: both exist and differ — `svm` runs
-  `SVM_DEFAULT_EXE`, `svm sh bash` is always `bash -l`. The `svmsh` alias maps
-  to `svm sh bash`.
+- **`svm` vs `svm sh`**: both run `SVM_DEFAULT_EXE` (aliases); `svm sh -p
+  <profile>` runs a named profile's exe. There is no `svm sh bash` (removed);
+  the `svmsh` alias maps to `svm sh`.
 - **Machine names embed `$PWD`**: symlink resolution (`EvalSymlinks`) means two
   paths to the same dir map to one VM; small cwd changes change the hash.
 - **Only `svm <profile>` stops the VM on exit**; `exec`/`sh` leave it running —

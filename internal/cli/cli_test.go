@@ -271,3 +271,41 @@ func TestProfileLaunchStopsOnExit(t *testing.T) {
 		t.Errorf("profile launch must force-stop VM %q; calls=%v", name, fake.Calls)
 	}
 }
+
+func TestShProfileFlag(t *testing.T) {
+	for _, flag := range []string{"-p", "--profile"} {
+		t.Run(flag, func(t *testing.T) {
+			home := t.TempDir()
+			writeMinimalConfig(t, home)
+			if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fake := testutil.NewFake()
+
+			code, _, errOut := runCLI(t, fake, home, "sh", flag, "omp")
+			if code != 0 {
+				t.Fatalf("code = %d stderr=%q", code, errOut)
+			}
+			var ranBash bool
+			for _, c := range fake.Passthroughs {
+				if len(c) >= 2 && c[len(c)-2] == "bash" && c[len(c)-1] == "-l" {
+					ranBash = true
+				}
+			}
+			if !ranBash {
+				t.Errorf("passthroughs = %v, want a bash -l exec in the omp VM", fake.Passthroughs)
+			}
+			for _, c := range fake.Passthroughs {
+				if len(c) > 0 && c[len(c)-1] == "omp" {
+					t.Errorf("svm sh -p must not exec %q: %v", "omp", fake.Passthroughs)
+				}
+			}
+			if c := fake.FindCall("machine", "stop", "--name"); c != nil {
+				t.Errorf("svm sh -p must not force-stop the VM: %v", c)
+			}
+		})
+	}
+}

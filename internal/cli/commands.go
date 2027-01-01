@@ -102,16 +102,31 @@ func (a *App) cmdSh(args []string) int {
 	if len(args) == 0 {
 		return a.launchDefaultExe()
 	}
-	switch args[0] {
-	case "help":
+	if args[0] == "help" {
 		fmt.Fprint(a.out, ShellHelp)
 		return 0
-	case "bash":
-		return a.launchDefault([]string{"bash", "-l"}, false)
-	default:
-		fmt.Fprintln(a.errOut, "usage: svm sh [bash|help]")
-		return 2
 	}
+
+	profile := ""
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "-p", "--profile":
+			if i+1 >= len(args) {
+				fmt.Fprintln(a.errOut, "usage: svm sh [-p|--profile <profile>]")
+				return 2
+			}
+			profile = args[i+1]
+			i++
+		default:
+			fmt.Fprintln(a.errOut, "usage: svm sh [-p|--profile <profile>]")
+			return 2
+		}
+	}
+
+	if profile == "" {
+		return a.launchDefaultExe()
+	}
+	return a.launchShell(profile)
 }
 
 func (a *App) cmdExec(args []string) int {
@@ -288,7 +303,7 @@ func (a *App) cmdLs(args []string) int {
 		if showAll {
 			fmt.Fprintln(a.out, "No smolvm VMs.")
 		} else {
-			fmt.Fprintln(a.out, "No smolvm VMs managed by svm. Run a profile, or svm sh bash, to create one.")
+			fmt.Fprintln(a.out, "No smolvm VMs managed by svm. Run a profile, or svm sh, to create one.")
 		}
 		return 0
 	}
@@ -322,7 +337,7 @@ func (a *App) cmdStatus(args []string) int {
 			cwd = name
 		}
 		fmt.Fprintf(a.out, "No VM for %s (%s).\n", cwd, name)
-		fmt.Fprintln(a.out, "It will be created on the first launch of a profile (or 'svm sh bash').")
+		fmt.Fprintln(a.out, "It will be created on the first launch of a profile (or 'svm sh').")
 		return 0
 	}
 	out, err := a.mc.StatusCmd(a.ctx, name)
@@ -485,10 +500,15 @@ func (a *App) launchDefault(cmd []string, stopOnExit bool) int {
 	return a.launch(eff, cmd, stopOnExit)
 }
 
-// launchDefaultExe runs the default profile's SVM_DEFAULT_EXE in its VM
-// (bash keeps login-shell semantics; anything else runs as-is).
+// launchDefaultExe runs the default profile's SVM_DEFAULT_EXE in its VM.
 func (a *App) launchDefaultExe() int {
-	eff, err := a.effective(config.DefaultProfile)
+	return a.launchProfileExe(config.DefaultProfile)
+}
+
+// launchProfileExe runs the named profile's SVM_DEFAULT_EXE in its VM
+// (bash keeps login-shell semantics; anything else runs as-is).
+func (a *App) launchProfileExe(profile string) int {
+	eff, err := a.effective(profile)
 	if err != nil {
 		return a.err(err)
 	}
@@ -497,6 +517,15 @@ func (a *App) launchDefaultExe() int {
 		cmd = []string{"bash", "-l"}
 	}
 	return a.launch(eff, cmd, false)
+}
+
+// launchShell runs a bash login shell in the named profile's VM.
+func (a *App) launchShell(profile string) int {
+	eff, err := a.effective(profile)
+	if err != nil {
+		return a.err(err)
+	}
+	return a.launch(eff, []string{"bash", "-l"}, false)
 }
 
 func (a *App) launch(eff *config.Effective, cmd []string, stopOnExit bool) int {

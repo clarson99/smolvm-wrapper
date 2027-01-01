@@ -4,12 +4,12 @@ package cli
 const RootHelp = `Usage:
   svm help                print this help message
 
-  svm                     Build a VM, start a VM, launch SVM_DEFAULT_EXE in it (alias of 'svm sh')
-  svm sh                  Launch SVM_DEFAULT_EXE in this directory's VM (alias of 'svm')
-  svm sh bash             Login to a VM with bash
+  svm                     Alias of 'svm sh'
+  svm sh                  Launch bash in the default VM.
+  svm sh [-p profile]     Launch bash in the VM of the given profile.
   svm sh help             print shell help message.
   
-  svm exec <command...>   Run a command in this directory's VM
+  svm exec <command...>   Run a command in the default VM.
   
   svm ls                  list of managed VMs on this host
   svm ls help             print list help
@@ -22,6 +22,10 @@ const RootHelp = `Usage:
   svm reset               reset the VM used by this project/dir
   svm reset help          print reset help
   
+  svm profile             Prints list of profiles from config files
+  svm profile help        print profile help
+  svm <profile>           launch a VM with the named profile
+
   svm config              reads the ~/.config/svm/config.yaml file, prints default config to stdout
   svm config validate     validate config file
   svm config help         print config help
@@ -34,24 +38,22 @@ const RootHelp = `Usage:
   svm stop [name|--all]   Stop this directory's VM (or a named VM / all)
   svm clean               Delete non-running managed VMs (running are skipped)
   
-  svm profile             Prints list of profiles from config files
-  svm profile help        print profile help
-  svm <profile>           launch a VM with the named profile
-  
   svm auto-complete <shell> prints the auto-complete script for your shell
   svm auto-complete help   prints help message for auto-complete and setup instructions
   
   svm shell-source <shell> prints a script to source in your shell, contains helpers and aliases.
   svm shell-source help   prints shell-source help and setup instructions.
+
 `
 
 // ShellHelp is `svm sh help`.
 const ShellHelp = `Launch this directory's VM.
 
 Usage:
-  svm sh               launch SVM_DEFAULT_EXE (default bash, as a login shell)
-  svm sh bash          login to this directory's VM with bash
-  svm sh help          print this message
+  svm sh                       launch SVM_DEFAULT_EXE in the default profile's VM
+  svm sh -p <profile>          open a bash shell in the named profile's VM
+  svm sh --profile <profile>   same as -p
+  svm sh help                  print this message
 `
 
 // ConfigHelp is `svm config help`.

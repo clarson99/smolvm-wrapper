@@ -44,7 +44,7 @@ var shortAliases = [][2]string{
 	{"svmimages", "svm images"},
 	{"svmls", "svm ls"},
 	{"svmstatus", "svm status"},
-	{"svmsh", "svm sh bash"},
+	{"svmsh", "svm sh"},
 	{"svmstop", "svm stop"},
 	{"svmrm", "svm rm"},
 	{"svmreset", "svm reset"},
