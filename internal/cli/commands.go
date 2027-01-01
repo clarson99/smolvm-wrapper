@@ -1,0 +1,612 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"svm/internal/buildimg"
+	"svm/internal/config"
+	"svm/internal/embedded"
+	"svm/internal/machine"
+	"svm/internal/smolvm"
+
+	"gopkg.in/yaml.v3"
+)
+
+// --- config commands ------------------------------------------------------
+
+func cmdConfigDefaults(out io.Writer) int {
+	fmt.Fprint(out, string(embedded.ConfigYAML()))
+	return 0
+}
+
+func (a *App) cmdConfig(args []string) int {
+	if len(args) == 0 {
+		return a.printConfig(config.DefaultProfile)
+	}
+	switch args[0] {
+	case "default":
+		return a.printConfig(config.DefaultProfile)
+	case "validate":
+		// Config was already loaded and validated in Run.
+		fmt.Fprintln(a.out, "config is valid")
+		return 0
+	default:
+		return a.printConfig(args[0])
+	}
+}
+
+type printableConfig struct {
+	ProfileName      string         `yaml:"SVM_PROFILE_NAME"`
+	DefaultExe       string         `yaml:"SVM_DEFAULT_EXE"`
+	ProvisionScripts []string       `yaml:"SVM_PROVISION_SCRIPTS"`
+	ImageNamePrefix  string         `yaml:"SVM_IMAGE_NAME_PREFIX"`
+	MountCwd         bool           `yaml:"SVM_MOUNT_CWD"`
+	LogDir           string         `yaml:"SVM_LOG_DIR"`
+	MachinePrefix    string         `yaml:"SVM_MACHINE_PREFIX"`
+	CPUs             string         `yaml:"SVM_CPUS"`
+	Memory           string         `yaml:"SVM_MEMORY"`
+	NetFlags         string         `yaml:"SVM_NET_FLAGS"`
+	SSHAgent         string         `yaml:"SVM_SSH_AGENT"`
+	ExtraFlags       string         `yaml:"SVM_EXTRA_FLAGS"`
+	GuestUser        string         `yaml:"SVM_GUEST_USER"`
+	GuestHome        string         `yaml:"SVM_GUEST_HOME"`
+	BaseImage        string         `yaml:"SVM_BASE_IMAGE"`
+	Mounts           []config.Mount `yaml:"MOUNTS"`
+	ForwardEnvVars   []string       `yaml:"FORWARD_ENV_VARS"`
+}
+
+func (a *App) printConfig(profile string) int {
+	eff, err := a.effective(profile)
+	if err != nil {
+		fmt.Fprintf(a.errOut, "svm: error: unknown profile: %s\n", profile)
+		return 1
+	}
+	p := printableConfig{
+		ProfileName:      profile,
+		DefaultExe:       eff.DefaultExe,
+		ProvisionScripts: eff.ProvisionScripts,
+		ImageNamePrefix:  eff.ImageNamePrefix,
+		MountCwd:         eff.MountCwd,
+		LogDir:           eff.LogDir,
+		MachinePrefix:    eff.MachinePrefix,
+		CPUs:             eff.CPUs,
+		Memory:           eff.Memory,
+		NetFlags:         eff.NetFlags,
+		SSHAgent:         eff.SSHAgent,
+		ExtraFlags:       eff.ExtraFlags,
+		GuestUser:        eff.GuestUser,
+		GuestHome:        eff.GuestHome,
+		BaseImage:        eff.BaseImage,
+		Mounts:           eff.Mounts,
+		ForwardEnvVars:   eff.ForwardEnvVars,
+	}
+	b, err := yaml.Marshal(p)
+	if err != nil {
+		fmt.Fprintf(a.errOut, "svm: error: %v\n", err)
+		return 1
+	}
+	fmt.Fprint(a.out, string(b))
+	return 0
+}
+
+// --- VM lifecycle ----------------------------------------------------------
+
+func (a *App) cmdSh(args []string) int {
+	if len(args) == 0 {
+		return a.launchDefaultExe()
+	}
+	switch args[0] {
+	case "help":
+		fmt.Fprint(a.out, ShellHelp)
+		return 0
+	case "bash":
+		return a.launchDefault([]string{"bash", "-l"}, false)
+	default:
+		fmt.Fprintln(a.errOut, "usage: svm sh [bash|help]")
+		return 2
+	}
+}
+
+func (a *App) cmdExec(args []string) int {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		fmt.Fprintln(a.errOut, "usage: svm exec <command...>")
+		return 2
+	}
+	return a.launchDefault(args, false)
+}
+
+func (a *App) cmdStop(args []string) int {
+	if len(args) > 0 && args[0] == "--all" {
+		ms, err := a.mc.Managed(a.ctx)
+		if err != nil {
+			return a.err(err)
+		}
+		if len(ms) == 0 {
+			fmt.Fprintln(a.out, "No managed VMs to stop.")
+			return 0
+		}
+		for _, m := range ms {
+			if m.State == "running" {
+				if err := a.mc.Stop(a.ctx, m.Name); err != nil {
+					return a.err(err)
+				}
+			} else {
+				fmt.Fprintf(a.out, "VM %s is not running (%s).\n", m.Name, m.State)
+			}
+		}
+		return 0
+	}
+
+	target := ""
+	if len(args) > 0 {
+		target = args[0]
+	} else {
+		eff, err := a.effective(config.DefaultProfile)
+		if err != nil {
+			return a.err(err)
+		}
+		target = machine.MachineName(eff.MachinePrefix, eff.Profile, a.cwd)
+	}
+	return a.stopOne(target)
+}
+
+func (a *App) stopOne(name string) int {
+	state, exists := a.mc.State(a.ctx, name)
+	if !exists {
+		fmt.Fprintf(a.out, "No VM named %s.\n", name)
+		return 0
+	}
+	if state == "running" {
+		if err := a.mc.Stop(a.ctx, name); err != nil {
+			return a.err(err)
+		}
+	} else {
+		fmt.Fprintf(a.out, "VM %s is not running (%s).\n", name, state)
+	}
+	return 0
+}
+
+func (a *App) cmdRm(args []string) int {
+	if len(args) > 0 && args[0] == "help" {
+		fmt.Fprint(a.out, RmHelp)
+		return 0
+	}
+	if len(args) > 0 && args[0] == "--all" {
+		ms, err := a.mc.Managed(a.ctx)
+		if err != nil {
+			return a.err(err)
+		}
+		if len(ms) == 0 {
+			fmt.Fprintln(a.out, "No managed VMs to delete.")
+			return 0
+		}
+		for _, m := range ms {
+			_ = a.mc.Stop(a.ctx, m.Name)
+			if err := a.mc.Delete(a.ctx, m.Name); err != nil {
+				return a.err(err)
+			}
+		}
+		return 0
+	}
+
+	target := ""
+	if len(args) > 0 {
+		target = args[0]
+	} else {
+		eff, err := a.effective(config.DefaultProfile)
+		if err != nil {
+			return a.err(err)
+		}
+		target = machine.MachineName(eff.MachinePrefix, eff.Profile, a.cwd)
+	}
+	return a.rmOne(target)
+}
+
+func (a *App) rmOne(name string) int {
+	if _, exists := a.mc.State(a.ctx, name); !exists {
+		fmt.Fprintf(a.out, "No VM named %s.\n", name)
+		return 0
+	}
+	_ = a.mc.Stop(a.ctx, name)
+	if err := a.mc.Delete(a.ctx, name); err != nil {
+		return a.err(err)
+	}
+	return 0
+}
+
+func (a *App) cmdClean() int {
+	ms, err := a.mc.Managed(a.ctx)
+	if err != nil {
+		return a.err(err)
+	}
+	if len(ms) == 0 {
+		fmt.Fprintln(a.out, "No managed VMs to clean.")
+		return 0
+	}
+	for _, m := range ms {
+		if m.State == "running" {
+			fmt.Fprintf(a.out, "VM %s is running; skipping (use 'svm stop %s' first).\n", m.Name, m.Name)
+			continue
+		}
+		if err := a.mc.Delete(a.ctx, m.Name); err != nil {
+			return a.err(err)
+		}
+		fmt.Fprintf(a.out, "Deleted VM %s.\n", m.Name)
+	}
+	return 0
+}
+
+func (a *App) cmdReset(_ []string) int {
+	eff, err := a.effective(config.DefaultProfile)
+	if err != nil {
+		return a.err(err)
+	}
+	name := machine.MachineName(eff.MachinePrefix, eff.Profile, a.cwd)
+	if _, exists := a.mc.State(a.ctx, name); !exists {
+		fmt.Fprintf(a.out, "No VM for %s (%s).\n", a.cwd, name)
+		return 0
+	}
+	_ = a.mc.Stop(a.ctx, name)
+	if err := a.mc.Delete(a.ctx, name); err != nil {
+		return a.err(err)
+	}
+	fmt.Fprintf(a.out, "VM %s removed; it will be recreated from the current image on next launch.\n", name)
+	return 0
+}
+
+// --- listing ----------------------------------------------------------------
+
+func (a *App) cmdLs(args []string) int {
+	if len(args) > 0 && args[0] == "help" {
+		fmt.Fprint(a.out, LsHelp)
+		return 0
+	}
+	showAll := hasFlag(args, "--all")
+	var (
+		ms  []machine.Machine
+		err error
+	)
+	if showAll {
+		ms, err = a.mc.List(a.ctx)
+	} else {
+		ms, err = a.mc.Managed(a.ctx)
+	}
+	if err != nil {
+		return a.err(err)
+	}
+	if len(ms) == 0 {
+		if showAll {
+			fmt.Fprintln(a.out, "No smolvm VMs.")
+		} else {
+			fmt.Fprintln(a.out, "No smolvm VMs managed by svm. Run a profile, or svm sh bash, to create one.")
+		}
+		return 0
+	}
+	t := newTable(a.out)
+	t.header("NAME", "PROFILE", "STATE", "CWD", "IMAGE")
+	for _, m := range ms {
+		t.row(m.Name,
+			orDash(m.Labels[machine.LabelProfile]),
+			m.State,
+			orDash(m.Labels[machine.LabelCWD]),
+			orDash(m.Labels[machine.LabelImage]))
+	}
+	t.flush()
+	return 0
+}
+
+func (a *App) cmdStatus(args []string) int {
+	name := ""
+	if len(args) > 0 {
+		name = args[0]
+	} else {
+		eff, err := a.effective(config.DefaultProfile)
+		if err != nil {
+			return a.err(err)
+		}
+		name = machine.MachineName(eff.MachinePrefix, eff.Profile, a.cwd)
+	}
+	if _, exists := a.mc.State(a.ctx, name); !exists {
+		cwd := a.cwd
+		if len(args) > 0 {
+			cwd = name
+		}
+		fmt.Fprintf(a.out, "No VM for %s (%s).\n", cwd, name)
+		fmt.Fprintln(a.out, "It will be created on the first launch of a profile (or 'svm sh bash').")
+		return 0
+	}
+	out, err := a.mc.StatusCmd(a.ctx, name)
+	if err != nil {
+		return a.err(err)
+	}
+	fmt.Fprint(a.out, string(out))
+	if len(out) > 0 && out[len(out)-1] != '\n' {
+		fmt.Fprintln(a.out)
+	}
+	return 0
+}
+
+func (a *App) cmdImages() int {
+	dir := config.ImageDir(a.home, a.environ)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		fmt.Fprintf(a.out, "No images yet (%s does not exist). Run 'svm build'.\n", dir)
+		return 0
+	}
+	t := newTable(a.out)
+	t.header("NAME", "SIZE", "BUILT", "PATH")
+	found := false
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".smolmachine") {
+			continue
+		}
+		name := strings.TrimSuffix(e.Name(), ".smolmachine")
+		p := filepath.Join(dir, e.Name())
+		size, built := "-", "-"
+		if info, err := e.Info(); err == nil {
+			size = humanSizeKiB(info.Size() / 1024)
+			built = info.ModTime().Format("2006-01-02 15:04")
+		}
+		t.row(name, size, built, p)
+		found = true
+	}
+	if !found {
+		fmt.Fprintf(a.out, "No images in %s. Run 'svm build'.\n", dir)
+		return 0
+	}
+	t.flush()
+	return 0
+}
+
+func (a *App) cmdDisks(args []string) int {
+	showAll := hasFlag(args, "--all")
+	var (
+		ms  []machine.Machine
+		err error
+	)
+	if showAll {
+		ms, err = a.mc.List(a.ctx)
+	} else {
+		ms, err = a.mc.Managed(a.ctx)
+	}
+	if err != nil {
+		return a.err(err)
+	}
+	if len(ms) == 0 {
+		fmt.Fprintln(a.out, "No smolvm VMs to report.")
+		return 0
+	}
+	t := newTable(a.out)
+	t.header("NAME", "SIZE", "STATE", "CWD")
+	var total int64
+	count := 0
+	for _, m := range ms {
+		size := "-"
+		if dir, err := a.mc.DataDir(a.ctx, m.Name); err == nil && dir != "" {
+			kib := dirSizeKiB(dir)
+			size = humanSizeKiB(kib)
+			total += kib
+			count++
+		}
+		t.row(m.Name, size, m.State, orDash(m.Labels[machine.LabelCWD]))
+	}
+	t.flush()
+
+	fmt.Fprintln(a.out, "\nshared image(s):")
+	imgDir := config.ImageDir(a.home, a.environ)
+	entries, _ := os.ReadDir(imgDir)
+	found := false
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".smolmachine") {
+			continue
+		}
+		size := "-"
+		if info, err := e.Info(); err == nil {
+			size = humanSizeKiB(info.Size() / 1024)
+		}
+		fmt.Fprintf(a.out, "  %-16s %8s  %s\n",
+			strings.TrimSuffix(e.Name(), ".smolmachine"), size, filepath.Join(imgDir, e.Name()))
+		found = true
+	}
+	if !found {
+		fmt.Fprintf(a.out, "  (none in %s; run 'svm build')\n", imgDir)
+	}
+	suffix := "s"
+	if count == 1 {
+		suffix = ""
+	}
+	fmt.Fprintf(a.out, "\ntotal VM disk: %s across %d VM%s\n", humanSizeKiB(total), count, suffix)
+	return 0
+}
+
+// --- build / profiles / completion -----------------------------------------
+
+func (a *App) cmdBuild(args []string) int {
+	if len(args) > 0 && args[0] == "help" {
+		fmt.Fprint(a.out, BuildHelp)
+		return 0
+	}
+	profile := ""
+	if len(args) > 0 {
+		profile = args[0]
+	}
+	keep := envValue(a.environ, "SVM_BUILD_KEEP") == "1"
+	if err := buildimg.Build(a.ctx, a.runner, a.cfg, profile, a.home, a.environ, keep, a.log.Logf); err != nil {
+		return a.err(err)
+	}
+	return 0
+}
+
+func (a *App) cmdProfile(args []string) int {
+	if len(args) > 0 && args[0] == "help" {
+		fmt.Fprint(a.out, ProfileHelp)
+		return 0
+	}
+	for _, p := range a.cfg.Profiles() {
+		fmt.Fprintln(a.out, p)
+	}
+	return 0
+}
+
+func (a *App) cmdProfileLaunch(profile string, args []string) int {
+	if !a.cfg.HasProfile(profile) {
+		fmt.Fprintf(a.errOut, "svm: error: unknown profile: %s\n", profile)
+		fmt.Fprintln(a.errOut, "available profiles:")
+		for _, p := range a.cfg.Profiles() {
+			fmt.Fprintf(a.errOut, "  %s\n", p)
+		}
+		return 1
+	}
+	eff, err := a.effective(profile)
+	if err != nil {
+		return a.err(err)
+	}
+	cmd := append([]string{eff.DefaultExe}, args...)
+	return a.launch(eff, cmd, true)
+}
+
+// --- shared exec plumbing ---------------------------------------------------
+
+func (a *App) launchDefault(cmd []string, stopOnExit bool) int {
+	eff, err := a.effective(config.DefaultProfile)
+	if err != nil {
+		return a.err(err)
+	}
+	return a.launch(eff, cmd, stopOnExit)
+}
+
+// launchDefaultExe runs the default profile's SVM_DEFAULT_EXE in its VM
+// (bash keeps login-shell semantics; anything else runs as-is).
+func (a *App) launchDefaultExe() int {
+	eff, err := a.effective(config.DefaultProfile)
+	if err != nil {
+		return a.err(err)
+	}
+	cmd := []string{eff.DefaultExe}
+	if eff.DefaultExe == "bash" {
+		cmd = []string{"bash", "-l"}
+	}
+	return a.launch(eff, cmd, false)
+}
+
+func (a *App) launch(eff *config.Effective, cmd []string, stopOnExit bool) int {
+	name, err := a.ensure(eff)
+	if err != nil {
+		return a.err(err)
+	}
+	gitName, gitEmail := a.gitIdentity()
+	envArgs := machine.GitEnvArgs(a.environ, gitName, gitEmail)
+	secretArgs := machine.SecretEnvArgs(eff.ForwardEnvVars, a.environ)
+	tty := isTerminal(a.in) && isTerminal(a.out)
+	execErr := a.mc.Exec(a.ctx, name, a.cwd, eff.GuestUser, tty, envArgs, secretArgs, cmd...)
+	if stopOnExit {
+		_ = a.mc.StopForce(a.ctx, name)
+	}
+	return smolvm.ExitCode(execErr)
+}
+
+func (a *App) ensure(eff *config.Effective) (string, error) {
+	allow := envValue(a.environ, config.EnvAllowHomeMount) == "1"
+	return a.mc.Ensure(a.ctx, eff, a.cwd, a.home, config.ImageDir(a.home, a.environ), allow, a.environ, a.log.Logf)
+}
+
+func (a *App) effective(profile string) (*config.Effective, error) {
+	return a.cfg.Effective(profile, a.home)
+}
+
+func (a *App) gitIdentity() (string, string) {
+	name := envValue(a.environ, "GIT_AUTHOR_NAME")
+	email := envValue(a.environ, "GIT_AUTHOR_EMAIL")
+	if name == "" {
+		name = a.gitConfig("user.name")
+	}
+	if email == "" {
+		email = a.gitConfig("user.email")
+	}
+	return name, email
+}
+
+func (a *App) gitConfig(key string) string {
+	e := exec.CommandContext(a.ctx, "git", "config", "--global", key)
+	b, err := e.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (a *App) err(err error) int {
+	fmt.Fprintf(a.errOut, "svm: error: %v\n", err)
+	return 1
+}
+
+// --- helpers ----------------------------------------------------------------
+
+func hasFlag(args []string, flag string) bool {
+	for _, a := range args {
+		if a == flag {
+			return true
+		}
+	}
+	return false
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+type table struct {
+	out  io.Writer
+	rows [][]string
+}
+
+func newTable(out io.Writer) *table { return &table{out: out} }
+
+func (t *table) header(cols ...string) { t.rows = append(t.rows, cols) }
+
+func (t *table) row(cols ...string) { t.rows = append(t.rows, cols) }
+
+func (t *table) flush() {
+	ncol := 0
+	for _, r := range t.rows {
+		if len(r) > ncol {
+			ncol = len(r)
+		}
+	}
+	widths := make([]int, ncol)
+	for _, r := range t.rows {
+		for i, c := range r {
+			if len(c) > widths[i] {
+				widths[i] = len(c)
+			}
+		}
+	}
+	for _, r := range t.rows {
+		var line strings.Builder
+		for i := range ncol {
+			c := ""
+			if i < len(r) {
+				c = r[i]
+			}
+			if i > 0 {
+				line.WriteString("  ")
+			}
+			line.WriteString(c)
+			if i < ncol-1 {
+				line.WriteString(strings.Repeat(" ", widths[i]-len(c)))
+			}
+		}
+		fmt.Fprintln(t.out, strings.TrimRight(line.String(), " "))
+	}
+}

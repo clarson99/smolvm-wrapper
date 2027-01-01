@@ -373,15 +373,14 @@ svm:
     # Base image used by `svm build`.
     SVM_BASE_IMAGE: "debian:12"
 
-    MOUNTS: [
+    MOUNTS:
         - [~/.agents, .agents, rw]
         - [~/.claude, .claude, rw]
         - [~/.config/git, .config/git, rw]
         - [~/.config/gh, .config/gh, rw]
-    ]
 
     # if these are set on the host, the forward to the VM
-    FORWARD_ENV_VARS: [
+    FORWARD_ENV_VARS:
         - ANTHROPIC_API_KEY
         - ANTHROPIC_AUTH_TOKEN
         - ANTHROPIC_BASE_URL
@@ -401,53 +400,41 @@ svm:
         - GITHUB_TOKEN
         - LINEAR_API_KEY
         - NOTION_API_TOKEN
-    ]
 
     # named profiles can override default values above
-    PROFILES: [
-        - omp: {
-            SVM_PROFILE_NAME: omp,
-            SVM_DEFAULT_EXE: omp,
-            MOUNTS: [
+    PROFILES:
+        - omp:
+            SVM_PROFILE_NAME: omp
+            SVM_DEFAULT_EXE: omp
+            MOUNTS:
                 - [~/.omp, .omp, rw]
-            ],
-            FORWARD_ENV_VARS: [
-                MY_ENV_VAR
-            ]
-        }
-        - pi: {
-            SVM_PROFILE_NAME: pi,
-            SVM_DEFAULT_EXE: pi,
-            MOUNTS: [
+            FORWARD_ENV_VARS:
+                - MY_ENV_VAR
+        - pi:
+            SVM_PROFILE_NAME: pi
+            SVM_DEFAULT_EXE: pi
+            MOUNTS:
                 - [~/.pi, .pi, rw]
-            ],
-            FORWARD_ENV_VARS: [
-                MY_ENV_VAR
-            ]
-        }
-        - oc: {
-            SVM_PROFILE_NAME: oc,
-            SVM_DEFAULT_EXE: opencode,
-            MOUNTS: [
+            FORWARD_ENV_VARS:
+                - MY_ENV_VAR
+        - oc:
+            SVM_PROFILE_NAME: oc
+            SVM_DEFAULT_EXE: opencode
+            MOUNTS:
                 - [~/.config/claude, .config/claude, rw]
                 - [~/.config/opencode, .config/opencode, rw]
                 - [~/.local/share/opencode, .local/share/opencode, rw]
                 - [~/.local/state/opencode, .local/state/opencode, rw]
                 - [~/.cache/opencode, .cache/opencode, rw]
-            ]
-        }
-        - maki: {
-            SVM_PROFILE_NAME: maki,
-            SVM_DEFAULT_EXE: maki,
-            MOUNTS: [
+        - maki:
+            SVM_PROFILE_NAME: maki
+            SVM_DEFAULT_EXE: maki
+            MOUNTS:
                 - [~/.config/maki, .config/maki, rw]
                 - [~/.local/share/maki, .local/share/maki, rw]
                 - [~/.local/state/maki, .local/state/maki, rw]
                 - [~/.cache/maki, .cache/maki, rw]
                 - [~/.local/logs/maki, .local/logs/maki, rw]
-            ]
-        }
-    ]
 ```
 (Base MOUNTS = the 4 shared dirs from the PLAN.md sample; `~/.config/claude` moves into the `oc` profile so every legacy `config/mounts.conf` dir stays mounted — 16 entries total.)
 
