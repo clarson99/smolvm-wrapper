@@ -1,0 +1,170 @@
+package cli
+
+// RootHelp is `svm help`.
+const RootHelp = `svm                     Build a VM, start a VM, launch SVM_DEFAULT_EXE in it (alias of 'svm sh')
+svm sh                  Launch SVM_DEFAULT_EXE in this directory's VM (alias of 'svm')
+svm sh bash             Login to a VM with bash
+svm sh help             print shell help message.
+svm quickstart          prints the welcome message and quickstart commands
+
+svm exec <command...>   Run a command in this directory's VM
+
+svm help                print this help message
+
+svm ls                  list of managed VMs on this host
+svm ls help             print list help
+svm rm <name>           remove a VM by name
+svm rm --all            remove all VMs.
+svm rm help             print rm help
+
+svm build [profile]     build/rebuild the base VM (or a named profile)
+svm build help          print build help
+svm reset               reset the VM used by this project/dir
+svm reset help          print reset help
+
+svm config              reads the ~/.config/svm/config.yaml file, prints default config to stdout
+svm config validate     validate config file
+svm config help         print config help
+svm config defaults     Dont read config file, print default configs to stdout
+svm config <profile>    reads config file, prints the config of the given profile to stdout
+
+svm images              List published VM images
+svm disks [--all]       Show each VM's on-disk usage and the shared image size
+svm status [name]       Show this directory's VM status (or a named VM)
+svm stop [name|--all]   Stop this directory's VM (or a named VM / all)
+svm clean               Delete non-running managed VMs (running are skipped)
+
+svm profile             Prints list of profiles from config files
+svm profile help        print profile help
+svm <profile>           launch a VM with the named profile
+
+svm auto-complete <shell> prints the auto-complete script for your shell
+svm auto-complete help   prints help message for auto-complete and setup instructions
+
+svm shell-source <shell> prints a script to source in your shell, contains helpers and aliases.
+svm shell-source help   prints shell-source help and setup instructions.
+`
+
+// ShellHelp is `svm sh help`.
+const ShellHelp = `Launch this directory's VM.
+
+Usage:
+  svm sh               launch SVM_DEFAULT_EXE (default bash, as a login shell)
+  svm sh bash          login to this directory's VM with bash
+  svm sh help          print this message
+`
+
+// ConfigHelp is `svm config help`.
+const ConfigHelp = `Read and inspect ~/.config/svm/config.yaml.
+
+Usage:
+  svm config              print the effective config for the default profile
+  svm config defaults     print built-in defaults (no config file, no env)
+  svm config validate     validate the config file
+  svm config <profile>    print the effective config for a named profile
+  svm config help         print this message
+`
+
+// BuildHelp is `svm build help`.
+const BuildHelp = `Build the VM image(s).
+
+Usage:
+  svm build               build every profile (default first)
+  svm build <profile>     build a single profile
+  svm build help          print this message
+
+Publishes .smolmachine sidecars under the image directory (default ~/.smolvms),
+named <SVM_IMAGE_NAME_PREFIX>-<profile>.smolmachine.
+`
+
+// LsHelp is `svm ls help`.
+const LsHelp = `List smolvm VMs.
+
+Usage:
+  svm ls           list VMs managed by svm
+  svm ls --all     list every smolvm machine
+  svm ls help      print this message
+`
+
+// RmHelp is `svm rm help`.
+const RmHelp = `Remove VMs.
+
+Usage:
+  svm rm           remove this directory's VM
+  svm rm <name>    remove a VM by name
+  svm rm --all     remove all managed VMs
+  svm rm help      print this message
+`
+
+// ResetHelp is `svm reset help`.
+const ResetHelp = `Delete this directory's VM so it is recreated from the current image on next launch.
+
+Usage:
+  svm reset          reset this directory's VM
+  svm reset help     print this message
+`
+
+// ProfileHelp is `svm profile help`.
+const ProfileHelp = `List profiles defined in ~/.config/svm/config.yaml.
+
+Usage:
+  svm profile          print profile names (default first)
+  svm profile help     print this message
+`
+
+// AutoCompleteHelp is `svm auto-complete help`.
+const AutoCompleteHelp = `Print a completion script for your shell.
+
+Usage:
+  svm auto-complete bash|zsh|fish
+  svm auto-complete help
+
+Setup:
+  bash:   source <(svm auto-complete bash)
+  zsh:    source <(svm auto-complete zsh)
+  fish:   svm auto-complete fish | source
+`
+
+// ShellSourceHelp is `svm shell-source help`.
+const ShellSourceHelp = `Print a script to source in your shell. It defines one launcher function per
+named profile plus short aliases, so the profile's SVM_DEFAULT_EXE runs inside
+this directory's VM.
+
+Usage:
+  svm shell-source bash|zsh|fish
+  svm shell-source help
+
+Setup:
+  bash:   source <(svm shell-source bash)
+  zsh:    source <(svm shell-source zsh)
+  fish:   svm shell-source fish | source
+`
+
+// QuickstartText is printed on first launch and by `svm quickstart`.
+func QuickstartText(shell string) string {
+	var setup string
+	switch shell {
+	case "zsh":
+		setup = "  source <(svm auto-complete zsh)\n  source <(svm shell-source zsh)"
+	case "fish":
+		setup = "  svm auto-complete fish | source\n  svm shell-source fish | source"
+	default:
+		setup = "  source <(svm auto-complete bash)\n  source <(svm shell-source bash)"
+	}
+	return `Welcome to svm!
+
+Config:    ~/.config/svm/config.yaml
+Provision: ~/.config/svm/provision/default.sh
+Images:    ~/.smolvms
+Logs:      ~/.local/logs/svm
+
+Shell setup (` + shell + `): add these two lines to your rc file
+` + setup + `
+
+Quickstart:
+  svm build        # build the VM image(s) — do this first
+  svm sh bash      # open a shell in this directory's VM
+  svm exec <cmd>   # run one command in this directory's VM
+  svm ls           # list managed VMs
+`
+}

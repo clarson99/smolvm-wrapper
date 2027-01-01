@@ -128,28 +128,32 @@ EOF
 export PATH="/usr/local/share/mise/shims:$PATH"
 
 echo "==> Configuring user"
+# The guest account name/home come from the svm config (SVM_GUEST_USER /
+# SVM_GUEST_HOME, passed by `svm build`); the account keeps uid/gid 1000 so
+# host directory mounts are owned by the workload user regardless of platform.
+guest_user="${SVM_GUEST_USER:-dev}"
+guest_home="${SVM_GUEST_HOME:-/home/$guest_user}"
 # Some base images (e.g. node) ship a uid/gid 1000 'node' user. Rename it to
-# 'dev' when present; otherwise create 'dev' (uid 1000) so host directory
-# mounts are owned by the workload user.
+# the configured user when present; otherwise create that user (uid 1000).
 if id node >/dev/null 2>&1; then
-  groupmod -n dev node
-  usermod -l dev -d /home/dev -m node
-elif ! id dev >/dev/null 2>&1; then
-  groupadd -g 1000 dev
-  useradd -m -u 1000 -g 1000 -s /bin/bash dev
+  groupmod -n "$guest_user" node
+  usermod -l "$guest_user" -d "$guest_home" -m node
+elif ! id "$guest_user" >/dev/null 2>&1; then
+  groupadd -g 1000 "$guest_user"
+  useradd -m -u 1000 -g 1000 -s /bin/bash "$guest_user"
 fi
-usermod -s /bin/bash dev
-mkdir -p /home/dev/.config
-chown -R dev:dev /home/dev
+usermod -s /bin/bash "$guest_user"
+mkdir -p "$guest_home/.config"
+chown -R "$guest_user:$guest_user" "$guest_home"
 
-echo 'dev ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/dev
-chmod 0440 /etc/sudoers.d/dev
+echo "$guest_user ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/$guest_user"
+chmod 0440 "/etc/sudoers.d/$guest_user"
 
-if [ ! -f /home/dev/.bashrc ]; then
-  cat > /home/dev/.bashrc <<'EOF'
+if [ ! -f "$guest_home/.bashrc" ]; then
+  cat > "$guest_home/.bashrc" <<'EOF'
 export PATH="/usr/local/share/mise/shims:/usr/local/bin:$PATH"
 EOF
-  chown dev:dev /home/dev/.bashrc
+  chown "$guest_user:$guest_user" "$guest_home/.bashrc"
 fi
 
 # Agent-friendly tooling conveniences.
@@ -305,11 +309,11 @@ npm cache clean --force >/dev/null 2>&1 || true
 rm -rf /root/.npm /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
 echo "==> Installed versions"
-runuser -u dev -- env HOME=/home/dev pi --version || true
-runuser -u dev -- env HOME=/home/dev opencode --version || true
-runuser -u dev -- env HOME=/home/dev omp --version || true
-runuser -u dev -- env HOME=/home/dev maki --version || true
-runuser -u dev -- env HOME=/home/dev smolvm --version || true
+runuser -u "$guest_user" -- env HOME="$guest_home" pi --version || true
+runuser -u "$guest_user" -- env HOME="$guest_home" opencode --version || true
+runuser -u "$guest_user" -- env HOME="$guest_home" omp --version || true
+runuser -u "$guest_user" -- env HOME="$guest_home" maki --version || true
+runuser -u "$guest_user" -- env HOME="$guest_home" smolvm --version || true
 cargo --version
 gh --version
 git --version
