@@ -58,48 +58,48 @@ Sample ~/.config/svm/config.yaml file, These are overidable via ENV vars.
 ```
 svm:
     # Name of the default profile when none is given
-    # this is hard coded in the app and only listed here for reference. i.e. "$SMOLVM_IMAGE_NAME_PREFIX-default-<project>-<random>"
-    SMOLVM_PROFILE_NAME: "default"
+    # this is hard coded in the app and only listed here for reference. i.e. "$SVM_IMAGE_NAME_PREFIX-default-<project>-<random>"
+    SVM_PROFILE_NAME: "default"
 
     # Name of the exe to run on 'svm' or 'svm sh'
-    SMOLVM_DEFAULT_EXE: "bash"
+    SVM_DEFAULT_EXE: "bash"
 
     # Where the provision script lives for this profile. 
     # all scripts concatenated together, in the order listed below.
-    SMOLVM_PROVISION_SCRIPTS: ["~/.config/svm/provision/default.sh"]
+    SVM_PROVISION_SCRIPTS: ["~/.config/svm/provision/default.sh"]
 
-    # Name prefix of svm managed VMs. i.e. "svm-$SMOLVM_PROFILE_NAME-<project>-<random>"
-    SMOLVM_IMAGE_NAME_PREFIX: "svm"
+    # Name prefix of svm managed VMs. i.e. "svm-$SVM_PROFILE_NAME-<project>-<random>"
+    SVM_IMAGE_NAME_PREFIX: "svm"
 
     # Automount the current working directory or not
-    SMOLVM_MOUNT_CWD: "true"
+    SVM_MOUNT_CWD: "true"
 
     # Where the logs are written
-    SMOLVM_LOG_DIR: "$HOME/.local/logs/svm"
+    SVM_LOG_DIR: "$HOME/.local/logs/svm"
 
     # Prefix for the persistent machines created per working directory.
-    SMOLVM_MACHINE_PREFIX: "svm"
+    SVM_MACHINE_PREFIX: "svm"
 
     # Resources given to each machine.
-    SMOLVM_CPUS: "4"
-    SMOLVM_MEMORY: "8192"
+    SVM_CPUS: "4"
+    SVM_MEMORY: "8192"
 
     # Network flags passed to `smolvm machine create`.
     # Examples: "--net", "--net --block-private", "--net --allow-host api.anthropic.com --allow-host api.openai.com"
-    SMOLVM_NET_FLAGS: "--net"
+    SVM_NET_FLAGS: "--net"
 
     # SSH agent forwarding: auto (when SSH_AUTH_SOCK is set), on, or off.
-    SMOLVM_SSH_AGENT: "auto"
+    SVM_SSH_AGENT: "auto"
 
     # Extra flags appended to `smolvm machine create` (space separated).
-    SMOLVM_EXTRA_FLAGS: ""
+    SVM_EXTRA_FLAGS: ""
 
     # User and HOME inside the guest image (created by build/provision.sh).
-    SMOLVM_GUEST_USER: "$USER"
-    SMOLVM_GUEST_HOME: "/home/$USER"
+    SVM_GUEST_USER: "$USER"
+    SVM_GUEST_HOME: "/home/$USER"
 
     # Base image used by `svm build`.
-    SMOLVM_BASE_IMAGE: "debian:12"
+    SVM_BASE_IMAGE: "debian:12"
 
     MOUNTS: [
         - [~/.agents, .agents, rw]
@@ -134,8 +134,8 @@ svm:
     # named profiles can override default values above
     PROFILES: [
         - omp: {
-            SMOLVM_PROFILE_NAME: omp,
-            SMOLVM_DEFAULT_EXE: omp,
+            SVM_PROFILE_NAME: omp,
+            SVM_DEFAULT_EXE: omp,
             MOUNTS: [
                 - [~/.omp, .omp, rw]
             ],
@@ -144,8 +144,8 @@ svm:
             ]
         }
         - pi: {
-            SMOLVM_PROFILE_NAME: pi,
-            SMOLVM_DEFAULT_EXE: pi,
+            SVM_PROFILE_NAME: pi,
+            SVM_DEFAULT_EXE: pi,
             MOUNTS: [
                 - [~/.pi, .pi, rw]
             ],
