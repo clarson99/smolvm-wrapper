@@ -1,3 +1,4 @@
+# DEPRECATED_FILE: superseded by the Go rewrite (internal/). Kept only as rewrite reference; do not extend or execute.
 # Source this from ~/.zshrc or ~/.bash_profile:
 #   source ~/projects/smolvm-wrapper/profile.sh
 #

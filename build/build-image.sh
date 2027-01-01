@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# DEPRECATED_FILE: superseded by the Go rewrite (internal/). Kept only as rewrite reference; do not extend or execute.
 # Build the agent VM image and publish it to ~/.smolvms/<name>.smolmachine.
 #
 # Usage: build/build-image.sh [image-name]

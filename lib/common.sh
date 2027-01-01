@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# DEPRECATED_FILE: superseded by the Go rewrite (internal/). Kept only as rewrite reference; do not extend or execute.
 # shellcheck shell=bash
 # Shared helpers for the smolvm agent sandbox scripts. Bash 3.2 compatible.
 

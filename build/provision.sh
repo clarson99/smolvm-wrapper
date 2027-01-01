@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# DEPRECATED_FILE: superseded by the Go rewrite (internal/). Kept only as rewrite reference; do not extend or execute.
 # Runs inside the smolvm build VM (as root) to provision the agent dev image.
 # Invoked by build/build-image.sh. Do not run on the host.
 set -euo pipefail
