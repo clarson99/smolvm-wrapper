@@ -228,9 +228,11 @@ No `--` separator is passed.
 
 ## Build orchestration (`internal/buildimg`)
 
-`svm build [profile]`; no arg builds **every** profile (`default` first, then
-`Profiles()`). Per-image publishing: `<prefix>-<profile>.smolmachine` in the
-image dir. Version/env knobs passed into the build VM: `PI_VERSION`,
+`svm build [-p <profile>]`; no arg builds **every** profile (`default` first,
+then `Profiles()`). A single profile is selected positionally (`svm build
+<profile>`) or via `-p`/`--profile`. Per-image publishing:
+`<prefix>-<profile>.smolmachine` in the image dir. Version/env knobs passed
+into the build VM: `PI_VERSION`,
 `OPENCODE_VERSION`, `OMP_VERSION`, `MAKI_VERSION`, `GH_VERSION`, `NTN_VERSION`,
 `SMOLVM_VERSION` (only those set in the host env), plus `SVM_GUEST_USER` and
 `SVM_GUEST_HOME`.

@@ -24,7 +24,8 @@ const RootHelp = `Usage:
   svm rm --all            remove all VMs.
   svm rm help             print rm help
   
-  svm build [profile]     build/rebuild the base VM (or a named profile)
+  svm build               build/rebuild the default VM.
+  svm build [-p profile]  build/rebuild the VM of the given profile.
   svm build help          print build help
 
   svm reset               reset the VM used by this project/dir
@@ -75,9 +76,11 @@ Usage:
 const BuildHelp = `Build the VM image(s).
 
 Usage:
-  svm build               build every profile (default first)
-  svm build <profile>     build a single profile
-  svm build help          print this message
+  svm build                       build every profile (default first)
+  svm build <profile>             build a single profile
+  svm build -p <profile>          build a single profile
+  svm build --profile <profile>   same as -p
+  svm build help                  print this message
 
 Publishes .smolmachine sidecars under the image directory (default ~/.smolvms),
 named <SVM_IMAGE_NAME_PREFIX>-<profile>.smolmachine.

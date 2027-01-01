@@ -465,7 +465,15 @@ func (a *App) cmdBuild(args []string) int {
 		return 0
 	}
 	profile := ""
-	if len(args) > 0 {
+	for len(args) >= 2 && (args[0] == "-p" || args[0] == "--profile") {
+		profile = args[1]
+		args = args[2:]
+	}
+	if len(args) == 1 && (args[0] == "-p" || args[0] == "--profile") {
+		fmt.Fprintln(a.errOut, "usage: svm build [-p|--profile <profile>]")
+		return 2
+	}
+	if profile == "" && len(args) > 0 {
 		profile = args[0]
 	}
 	keep := envValue(a.environ, "SVM_BUILD_KEEP") == "1"
