@@ -113,7 +113,8 @@ the resolved per-profile view. Resolution order for scalars (per key):
 4. **built-in default** (from embedded `config.yaml`, via `applyBuiltins`).
 
 `envScalars` (the scalar keys, listed in `config.go`): `SVM_DEFAULT_EXE`,
-`SVM_IMAGE_NAME_PREFIX`, `SVM_MOUNT_CWD`, `SVM_LOG_DIR`, `SVM_MACHINE_PREFIX`,
+`SVM_IMAGE_NAME_PREFIX`, `SVM_MOUNT_CWD`, `SVM_LOG_DIR`, `SVM_IMAGE_DIR`,
+`SVM_MACHINE_PREFIX`,
 `SVM_CPUS`, `SVM_MEMORY`, `SVM_NET_FLAGS`, `SVM_SSH_AGENT`, `SVM_EXTRA_FLAGS`,
 `SVM_GUEST_USER`, `SVM_GUEST_HOME`, `SVM_BASE_IMAGE`. Env key == YAML field name.
 Resolution sequence: `Load` applies builtins to empty file values
@@ -151,7 +152,7 @@ prints the embedded `config.yaml` verbatim (with comments, no env/file applied).
 When `~/.config/svm/config.yaml` is absent, `loadConfig`:
 1. requires the `smolvm` binary (else error + exit 1);
 2. `Bootstrap` creates `~/.config/svm`, `~/.config/svm/provision`,
-   image dir (`$SVM_IMAGE_DIR` or `~/.smolvms`), and log dir
+   image dir (`SVM_IMAGE_DIR`, default `~/.local/share/svm/images`), and log dir
    (`$HOME/.local/logs/svm`), then writes embedded `config.yaml` and every
    `provision/*.sh` (0644) if missing — idempotent;
 3. prints the quickstart text **to stderr** (so script-emitting commands stay
@@ -168,7 +169,8 @@ The no-config commands listed above must never trigger bootstrap.
   `sanitize`: lowercase, keep `[a-z0-9-]`, truncate 20, fallback `root`.
   `resolvedCwd` = `filepath.Abs` + `EvalSymlinks`.
 - Images: `ImageName(prefix, profile) = prefix + "-" + profile`;
-  `ImagePath(dir, name) = dir/name + ".smolmachine"`. Image dir default `~/.smolvms`.
+  `ImagePath(dir, name) = dir/name + ".smolmachine"`. Image dir default
+  `~/.local/share/svm/images` (config key `SVM_IMAGE_DIR`).
 - Machine labels (constants in `machine.go`): `svm.managed=1` marks a VM as
   svm-owned; `svm.cwd`, `svm.profile`, `svm.image`, `svm.mounts`,
   `svm.mounts_hash` are recorded for listing/reconciliation.

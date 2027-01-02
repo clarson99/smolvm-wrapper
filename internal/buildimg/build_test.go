@@ -42,7 +42,7 @@ func TestBuildSingleProfile(t *testing.T) {
 	if err := Build(context.Background(), fake, config.Defaults(), "default", home, nil, false, quiet()); err != nil {
 		t.Fatal(err)
 	}
-	img := filepath.Join(home, ".smolvms", "svm-default.smolmachine")
+	img := filepath.Join(home, ".local", "share", "svm", "images", "svm-default.smolmachine")
 	if _, err := os.Stat(img); err != nil {
 		t.Errorf("image not published: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestBuildAllProfiles(t *testing.T) {
 		t.Errorf("created %d build VMs, want 5", fake.CountCalls("machine", "create"))
 	}
 	for _, p := range []string{"default", "omp", "pi", "oc", "maki"} {
-		img := filepath.Join(home, ".smolvms", "svm-"+p+".smolmachine")
+		img := filepath.Join(home, ".local", "share", "svm", "images", "svm-"+p+".smolmachine")
 		if _, err := os.Stat(img); err != nil {
 			t.Errorf("image for %s not published: %v", p, err)
 		}

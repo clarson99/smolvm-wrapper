@@ -191,7 +191,7 @@ func TestBootstrapOnFirstLaunch(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".config", "svm", "provision", "default.sh")); err != nil {
 		t.Errorf("default.sh not created: %v", err)
 	}
-	for _, d := range []string{".smolvms", filepath.Join(".local", "logs", "svm")} {
+	for _, d := range []string{filepath.Join(".local", "share", "svm", "images"), filepath.Join(".local", "logs", "svm")} {
 		if _, err := os.Stat(filepath.Join(home, d)); err != nil {
 			t.Errorf("dir %s not created: %v", d, err)
 		}
@@ -278,10 +278,10 @@ func TestLsManagedTable(t *testing.T) {
 func TestBareSvmRunsBashAndLeavesRunning(t *testing.T) {
 	home := t.TempDir()
 	writeMinimalConfig(t, home)
-	if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".local", "share", "svm", "images"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-default.smolmachine"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".local", "share", "svm", "images", "svm-default.smolmachine"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fake := testutil.NewFake()
@@ -319,10 +319,10 @@ func TestBareSvmHonorsDefaultExe(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".local", "share", "svm", "images"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-default.smolmachine"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".local", "share", "svm", "images", "svm-default.smolmachine"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fake := testutil.NewFake()
@@ -345,10 +345,10 @@ func TestBareSvmHonorsDefaultExe(t *testing.T) {
 func TestProfileLaunchStopsOnExit(t *testing.T) {
 	home := t.TempDir()
 	writeMinimalConfig(t, home)
-	if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".local", "share", "svm", "images"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".local", "share", "svm", "images", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fake := testutil.NewFake()
@@ -377,10 +377,10 @@ func TestShProfileFlag(t *testing.T) {
 		t.Run(flag, func(t *testing.T) {
 			home := t.TempDir()
 			writeMinimalConfig(t, home)
-			if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(home, ".local", "share", "svm", "images"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(home, ".local", "share", "svm", "images", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			fake := testutil.NewFake()
@@ -414,10 +414,10 @@ func TestExecProfileFlag(t *testing.T) {
 		t.Run(flag, func(t *testing.T) {
 			home := t.TempDir()
 			writeMinimalConfig(t, home)
-			if err := os.MkdirAll(filepath.Join(home, ".smolvms"), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(home, ".local", "share", "svm", "images"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(home, ".smolvms", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(home, ".local", "share", "svm", "images", "svm-omp.smolmachine"), []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			fake := testutil.NewFake()

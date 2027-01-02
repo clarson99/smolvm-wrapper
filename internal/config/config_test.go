@@ -22,6 +22,9 @@ func TestDefaults(t *testing.T) {
 	if d.DefaultExe != "bash" {
 		t.Errorf("DefaultExe = %q, want bash", d.DefaultExe)
 	}
+	if d.ImageDir != "$HOME/.local/share/svm/images" {
+		t.Errorf("ImageDir = %q, want $HOME/.local/share/svm/images", d.ImageDir)
+	}
 	if got := len(d.Mounts); got != 3 {
 		t.Fatalf("base Mounts = %d, want 3", got)
 	}
@@ -156,6 +159,9 @@ svm:
 	}
 	if e.LogDir != "/Users/alice/.local/logs/svm" {
 		t.Errorf("LogDir = %q", e.LogDir)
+	}
+	if e.ImageDir != "/Users/alice/.local/share/svm/images" {
+		t.Errorf("ImageDir = %q", e.ImageDir)
 	}
 }
 

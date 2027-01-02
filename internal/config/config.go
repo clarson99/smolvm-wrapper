@@ -16,7 +16,7 @@ import (
 const (
 	// DefaultProfile is the profile used when none is named.
 	DefaultProfile = "default"
-	// EnvImageDir overrides the published-image directory (~/.smolvms).
+	// EnvImageDir overrides the SVM_IMAGE_DIR published-image directory.
 	EnvImageDir = "SVM_IMAGE_DIR"
 	// EnvAllowHomeMount disables the refusal to mount a directory that contains $HOME.
 	EnvAllowHomeMount = "SVM_ALLOW_HOME_MOUNT"
@@ -30,6 +30,7 @@ type SVM struct {
 	ImageNamePrefix  string    `yaml:"SVM_IMAGE_NAME_PREFIX"`
 	MountCwd         string    `yaml:"SVM_MOUNT_CWD"`
 	LogDir           string    `yaml:"SVM_LOG_DIR"`
+	ImageDir         string    `yaml:"SVM_IMAGE_DIR"`
 	MachinePrefix    string    `yaml:"SVM_MACHINE_PREFIX"`
 	CPUs             string    `yaml:"SVM_CPUS"`
 	Memory           string    `yaml:"SVM_MEMORY"`
@@ -91,6 +92,7 @@ type Effective struct {
 	MachinePrefix    string
 	MountCwd         bool
 	LogDir           string
+	ImageDir         string
 	CPUs             string
 	Memory           string
 	NetFlags         string
@@ -204,6 +206,7 @@ func (s *SVM) Effective(profile, home string) (*Effective, error) {
 		ImageNamePrefix:  v.ImageNamePrefix,
 		MachinePrefix:    v.MachinePrefix,
 		LogDir:           expandPath(v.LogDir, home),
+		ImageDir:         expandPath(v.ImageDir, home),
 		CPUs:             v.CPUs,
 		Memory:           v.Memory,
 		NetFlags:         v.NetFlags,
@@ -311,6 +314,7 @@ var envScalars = []string{
 	"SVM_IMAGE_NAME_PREFIX",
 	"SVM_MOUNT_CWD",
 	"SVM_LOG_DIR",
+	"SVM_IMAGE_DIR",
 	"SVM_MACHINE_PREFIX",
 	"SVM_CPUS",
 	"SVM_MEMORY",
@@ -341,6 +345,8 @@ func setScalar(s *SVM, key, val string) {
 		s.MountCwd = val
 	case "SVM_LOG_DIR":
 		s.LogDir = val
+	case "SVM_IMAGE_DIR":
+		s.ImageDir = val
 	case "SVM_MACHINE_PREFIX":
 		s.MachinePrefix = val
 	case "SVM_CPUS":
@@ -380,6 +386,7 @@ func applyBuiltins(s *SVM) {
 	setFirstEmpty(&s.ImageNamePrefix, d.ImageNamePrefix)
 	setFirstEmpty(&s.MountCwd, d.MountCwd)
 	setFirstEmpty(&s.LogDir, d.LogDir)
+	setFirstEmpty(&s.ImageDir, d.ImageDir)
 	setFirstEmpty(&s.MachinePrefix, d.MachinePrefix)
 	setFirstEmpty(&s.CPUs, d.CPUs)
 	setFirstEmpty(&s.Memory, d.Memory)

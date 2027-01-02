@@ -4,7 +4,7 @@ vars:
   SVM_BIN_DIR: "$HOME/.local/bin"
   SVM_CONFIG_DIR: "$HOME/.config/svm"
   SVM_LOG_DIR: "$HOME/.local/logs/svm"
-  SVM_IMAGE_DIR: "$HOME/.smolvms"
+  SVM_IMAGE_DIR: "$HOME/.local/share/svm/images"
 
 tasks:
   env-check:

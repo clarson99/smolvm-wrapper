@@ -50,7 +50,7 @@ func Build(ctx context.Context, r smolvm.CommandRunner, cfg *config.SVM, profile
 		effs[p] = e
 	}
 
-	imageDir := config.ImageDir(home, environ)
+	imageDir := effs[targets[0]].ImageDir
 	var defaultImage string
 
 	for _, p := range targets {
@@ -71,7 +71,7 @@ func Build(ctx context.Context, r smolvm.CommandRunner, cfg *config.SVM, profile
 			continue
 		}
 
-		built, err := provisionAndPack(ctx, r, eff, home, environ, keep, logf)
+		built, err := provisionAndPack(ctx, r, eff, environ, keep, logf)
 		if err != nil {
 			return err
 		}
@@ -82,7 +82,7 @@ func Build(ctx context.Context, r smolvm.CommandRunner, cfg *config.SVM, profile
 	return nil
 }
 
-func provisionAndPack(ctx context.Context, r smolvm.CommandRunner, eff *config.Effective, home string, environ []string, keep bool, logf func(string, ...any)) (string, error) {
+func provisionAndPack(ctx context.Context, r smolvm.CommandRunner, eff *config.Effective, environ []string, keep bool, logf func(string, ...any)) (string, error) {
 	buildVM := fmt.Sprintf("svm-build-%s-%d", eff.Profile, time.Now().UnixNano())
 	tmpDir, err := os.MkdirTemp(os.TempDir(), "svm-build.")
 	if err != nil {
@@ -149,7 +149,7 @@ func provisionAndPack(ctx context.Context, r smolvm.CommandRunner, eff *config.E
 		return "", fmt.Errorf("packing failed: no .smolmachine produced")
 	}
 
-	imageDir := config.ImageDir(home, environ)
+	imageDir := eff.ImageDir
 	if err := os.MkdirAll(imageDir, 0o755); err != nil {
 		return "", err
 	}

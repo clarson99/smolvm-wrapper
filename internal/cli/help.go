@@ -85,7 +85,7 @@ Usage:
   svm build --profile <profile>   same as -p
   svm build help                  print this message
 
-Publishes .smolmachine sidecars under the image directory (default ~/.smolvms),
+Publishes .smolmachine sidecars under the image directory (default ~/.local/share/svm/images),
 named <SVM_IMAGE_NAME_PREFIX>-<profile>.smolmachine.
 `
 
@@ -181,7 +181,7 @@ share your keys and creds with an agent.
 Paths: 
   Config:    ~/.config/svm/config.yaml
   Provision: ~/.config/svm/provision/default.sh
-  Images:    ~/.smolvms
+  Images:    ~/.local/share/svm/images
   Install:   ~/.local/bin
   Logs:      ~/.local/logs/svm
 

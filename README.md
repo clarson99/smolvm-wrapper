@@ -37,7 +37,7 @@ It is a single Go binary. Each working directory gets its own persistent smolvm 
    svm build
    ```
 
-   This creates a temporary smolvm VM from `debian:12`, installs common developer tooling plus Go, Rust, Python, and Node.js via [mise](https://mise.jdx.dev), installs the agent harnesses (pi, opencode, omp, maki), packs it, and removes the build VM. It publishes one image per profile (`~/.smolvms/svm-<profile>.smolmachine`).
+   This creates a temporary smolvm VM from `debian:12`, installs common developer tooling plus Go, Rust, Python, and Node.js via [mise](https://mise.jdx.dev), installs the agent harnesses (pi, opencode, omp, maki), packs it, and removes the build VM. It publishes one image per profile (`~/.local/share/svm/images/svm-<profile>.smolmachine`).
 
 4. Run an agent from any project directory:
 
@@ -140,7 +140,7 @@ OMP_VERSION=19.8.14 PI_VERSION=1.11.0 GH_VERSION=2.108.0 NTN_VERSION=0.23.38 SMO
 - Changing `MOUNTS` is picked up automatically on the next launch of a stopped VM: mounts are reconciled before it starts. A still-running VM keeps its mounts until it stops (`svm stop`) and is relaunched.
 - After rebuilding an image (`svm build`), existing VMs keep their old image. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
 - `svm ls` shows each managed VM and its working directory; `svm ls --all` also shows other smolvm machines.
-- Images are published as `~/.smolvms/<prefix>-<profile>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
+- Images are published as `~/.local/share/svm/images/<prefix>-<profile>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
 
 ## Layout
 

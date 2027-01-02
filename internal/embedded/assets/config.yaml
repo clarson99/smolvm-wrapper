@@ -1,6 +1,6 @@
 svm:
-    # Name of the default profile when none is given
-    # this is hard coded in the app and only listed here for reference. i.e. "$SVM_IMAGE_NAME_PREFIX-default-<project>-<random>"
+    # Reserved name of the default profile; hard-coded in the app and listed
+    # here for reference only.
     SVM_PROFILE_NAME: "default"
 
     # Name of the exe to run on 'svm' or 'svm sh'
@@ -11,7 +11,7 @@ svm:
     SVM_PROVISION_SCRIPTS:
         - "$HOME/.config/svm/provision/default.sh"
 
-    # Name prefix of svm managed VMs. i.e. "svm-$SVM_PROFILE_NAME-<project>-<random>"
+    # Prefix for published images (packs): <prefix>-<profile>.smolmachine.
     SVM_IMAGE_NAME_PREFIX: "svm"
 
     # Automount the current working directory or not
@@ -20,7 +20,11 @@ svm:
     # Where the logs are written
     SVM_LOG_DIR: "$HOME/.local/logs/svm"
 
-    # Prefix for the persistent machines created per working directory.
+    # Where built base images (.smolmachine packs) are published.
+    SVM_IMAGE_DIR: "$HOME/.local/share/svm/images"
+
+    # Prefix for persistent machines created per working directory:
+    # <prefix>-<profile>-<dirname>-<hash8>.
     SVM_MACHINE_PREFIX: "svm"
 
     # Resources given to each machine.

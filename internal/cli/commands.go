@@ -48,6 +48,7 @@ type printableConfig struct {
 	ImageNamePrefix  string         `yaml:"SVM_IMAGE_NAME_PREFIX"`
 	MountCwd         bool           `yaml:"SVM_MOUNT_CWD"`
 	LogDir           string         `yaml:"SVM_LOG_DIR"`
+	ImageDir         string         `yaml:"SVM_IMAGE_DIR"`
 	MachinePrefix    string         `yaml:"SVM_MACHINE_PREFIX"`
 	CPUs             string         `yaml:"SVM_CPUS"`
 	Memory           string         `yaml:"SVM_MEMORY"`
@@ -74,6 +75,7 @@ func (a *App) printConfig(profile string) int {
 		ImageNamePrefix:  eff.ImageNamePrefix,
 		MountCwd:         eff.MountCwd,
 		LogDir:           eff.LogDir,
+		ImageDir:         eff.ImageDir,
 		MachinePrefix:    eff.MachinePrefix,
 		CPUs:             eff.CPUs,
 		Memory:           eff.Memory,
@@ -442,7 +444,7 @@ func (a *App) cmdStatus(args []string) int {
 }
 
 func (a *App) cmdImages() int {
-	dir := config.ImageDir(a.home, a.environ)
+	dir := a.imageDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		fmt.Fprintf(a.out, "No images yet (%s does not exist). Run 'svm build'.\n", dir)
@@ -508,7 +510,7 @@ func (a *App) cmdDisks(args []string) int {
 	t.flush()
 
 	fmt.Fprintln(a.out, "\nshared image(s):")
-	imgDir := config.ImageDir(a.home, a.environ)
+	imgDir := a.imageDir()
 	entries, _ := os.ReadDir(imgDir)
 	found := false
 	for _, e := range entries {
@@ -636,11 +638,20 @@ func (a *App) launch(eff *config.Effective, cmd []string, stopOnExit bool) int {
 
 func (a *App) ensure(eff *config.Effective) (string, error) {
 	allow := envValue(a.environ, config.EnvAllowHomeMount) == "1"
-	return a.mc.Ensure(a.ctx, eff, a.cwd, a.home, config.ImageDir(a.home, a.environ), allow, a.environ, a.log.Logf)
+	return a.mc.Ensure(a.ctx, eff, a.cwd, a.home, eff.ImageDir, allow, a.environ, a.log.Logf)
 }
 
 func (a *App) effective(profile string) (*config.Effective, error) {
 	return a.cfg.Effective(profile, a.home)
+}
+
+// imageDir resolves the configured image directory for the default profile,
+// falling back to the bootstrap default if resolution fails.
+func (a *App) imageDir() string {
+	if eff, err := a.effective(config.DefaultProfile); err == nil {
+		return eff.ImageDir
+	}
+	return config.ImageDir(a.home, a.environ)
 }
 
 func (a *App) gitIdentity() (string, string) {

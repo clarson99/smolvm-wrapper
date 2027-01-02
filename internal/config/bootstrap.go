@@ -7,12 +7,15 @@ import (
 	"svm/internal/embedded"
 )
 
-// ImageDir returns the published-image directory: $SVM_IMAGE_DIR if set, else ~/.smolvms.
+// ImageDir returns the published-image directory: $SVM_IMAGE_DIR if set, else
+// the built-in default (~/.local/share/svm/images). Used only during bootstrap,
+// before config.yaml exists; afterward Effective resolves the config key.
 func ImageDir(home string, environ []string) string {
-	if v := lookupEnv(environ)[EnvImageDir]; v != "" {
-		return expandPath(v, home)
+	v := Defaults().ImageDir
+	if env := lookupEnv(environ)[EnvImageDir]; env != "" {
+		v = env
 	}
-	return filepath.Join(home, ".smolvms")
+	return expandPath(v, home)
 }
 
 // LogDirFor returns the expanded SVM_LOG_DIR for a resolved config.
