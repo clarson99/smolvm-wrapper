@@ -42,6 +42,7 @@ var shortAliases = [][2]string{
 	{"svmbuild", "svm build"},
 	{"svmclean", "svm clean"},
 	{"svmimages", "svm images"},
+	{"svmvms", "svm vms"},
 	{"svmls", "svm ls"},
 	{"svmstatus", "svm status"},
 	{"svmsh", "svm sh"},

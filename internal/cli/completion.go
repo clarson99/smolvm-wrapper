@@ -6,7 +6,7 @@ import (
 )
 
 var completionCommands = []string{
-	"build", "images", "disks", "ls", "status", "sh", "exec",
+	"build", "images", "vms", "disks", "ls", "status", "sh", "exec",
 	"stop", "rm", "clean", "reset", "config", "profile",
 	"help", "auto-complete", "shell-source",
 }

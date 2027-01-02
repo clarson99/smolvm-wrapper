@@ -92,6 +92,8 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return app.cmdBuild(a[1:])
 	case "images", "image":
 		return app.cmdImages()
+	case "vms":
+		return app.cmdVms(a[1:])
 	case "ls", "list":
 		return app.cmdLs(a[1:])
 	case "disks":

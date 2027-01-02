@@ -59,10 +59,11 @@ The first launch bootstraps `~/.config/svm/config.yaml` and `~/.config/svm/provi
 | `svm sh bash` | Open a login bash shell in this directory's VM |
 | `svm exec <cmd...>` | Run a command in this directory's VM |
 | `svm <profile>` | Launch a named profile's `SVM_DEFAULT_EXE` in this directory's VM (e.g. `svm omp`) |
-| `svm build [profile]` | Build/rebuild the base image(s); with no arg, builds every profile |
-| `svm images` | List published images |
+| `svm build [profile]` | Build/rebuild a base image; with no arg, builds the default image |
+| `svm images` | List local images |
+| `svm vms [--all]` | List local VMs (managed by `svm` by default; `--all` lists every smolvm machine) |
 | `svm disks [--all]` | Show each VM's on-disk usage plus the shared image size |
-| `svm ls [--all]` | List VMs (managed by `svm` by default; `--all` lists every smolvm machine) |
+| `svm ls [--all]` | List images, VMs, and disk usage in one view |
 | `svm status [name]` | Show this directory's VM status (or a named VM) |
 | `svm stop [name\|--all]` | Stop this directory's VM, a named VM, or all managed VMs |
 | `svm rm [name\|--all]` | Delete this directory's VM, a named VM, or all managed VMs |
@@ -139,7 +140,7 @@ OMP_VERSION=19.8.14 PI_VERSION=1.11.0 GH_VERSION=2.108.0 NTN_VERSION=0.23.38 SMO
 - VMs are persistent per working directory and profile, named `svm-<profile>-<dirname>-<hash>`. They stop automatically when the launched agent (`pi`, `oc`, `omp`, `maki`, or `svm <profile>`) exits, and start on demand next time. Installed packages/tool state lives in each VM's overlay, while agent config/sessions live in the mounted host directories. `svm sh bash` / `svm exec` leave the VM running until you run `svm stop`.
 - Changing `MOUNTS` is picked up automatically on the next launch of a stopped VM: mounts are reconciled before it starts. A still-running VM keeps its mounts until it stops (`svm stop`) and is relaunched.
 - After rebuilding an image (`svm build`), existing VMs keep their old image. Run `svm reset` in that directory (or `svm rm --all`) so the next launch recreates it.
-- `svm ls` shows each managed VM and its working directory; `svm ls --all` also shows other smolvm machines.
+- `svm vms` shows each managed VM and its working directory; `svm vms --all` also shows other smolvm machines. `svm ls` combines images, VMs, and disk usage in one view.
 - Images are published as `~/.local/share/svm/images/<prefix>-<profile>.smolmachine`. Only the `.smolmachine` sidecar is kept (the pack stub binary is discarded).
 
 ## Layout
@@ -147,7 +148,7 @@ OMP_VERSION=19.8.14 PI_VERSION=1.11.0 GH_VERSION=2.108.0 NTN_VERSION=0.23.38 SMO
 ```
 main.go                          entry point
 internal/cli/                    command dispatch, help, shell-source, completion
-internal/config/                 config.yaml load/merge/validation, bootstrapping
+internal/config/                 config.yaml load/override/validation, bootstrapping
 internal/machine/                VM create/start/stop/exec/list, mount reconciliation
 internal/smolvm/                 smolvm CLI runner
 internal/buildimg/               `svm build` provisioning and image publishing

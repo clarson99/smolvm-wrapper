@@ -25,59 +25,30 @@ var buildVersionVars = []string{
 	"SMOLVM_VERSION",
 }
 
-// Build builds one profile, or all profiles when profile is "".
+// Build builds one profile's image: the default profile when profile is "",
+// otherwise the named profile.
 func Build(ctx context.Context, r smolvm.CommandRunner, cfg *config.SVM, profile, home string, environ []string, keep bool, logf func(string, ...any)) error {
 	if _, ok := r.Which("smolvm"); !ok {
 		return fmt.Errorf("smolvm is not installed or not on PATH")
 	}
 
-	var targets []string
-	if profile != "" {
-		if !cfg.HasProfile(profile) {
-			return fmt.Errorf("unknown profile: %s", profile)
-		}
-		targets = []string{profile}
-	} else {
-		targets = cfg.Profiles()
+	if profile == "" {
+		profile = config.DefaultProfile
+	}
+	if !cfg.HasProfile(profile) {
+		return fmt.Errorf("unknown profile: %s", profile)
 	}
 
-	effs := make(map[string]*config.Effective, len(targets))
-	for _, p := range targets {
-		e, err := cfg.Effective(p, home)
-		if err != nil {
-			return err
-		}
-		effs[p] = e
+	eff, err := cfg.Effective(profile, home)
+	if err != nil {
+		return err
+	}
+	if err := validateImageName(eff.ImageName); err != nil {
+		return err
 	}
 
-	imageDir := effs[targets[0]].ImageDir
-	var defaultImage string
-
-	for _, p := range targets {
-		eff := effs[p]
-		if err := validateImageName(eff.ImageName); err != nil {
-			return err
-		}
-
-		// Reuse the default pack for profiles whose provision scripts are
-		// identical (file copy: a later default rebuild must not change them).
-		if profile == "" && p != config.DefaultProfile && defaultImage != "" &&
-			sameStrings(effs[config.DefaultProfile].ProvisionScripts, eff.ProvisionScripts) {
-			dst := machine.ImagePath(imageDir, eff.ImageName)
-			if err := publish(defaultImage, dst); err != nil {
-				return err
-			}
-			logf("svm: published image: %s (copied from svm-default)\n", dst)
-			continue
-		}
-
-		built, err := provisionAndPack(ctx, r, eff, environ, keep, logf)
-		if err != nil {
-			return err
-		}
-		if p == config.DefaultProfile {
-			defaultImage = built
-		}
+	if _, err := provisionAndPack(ctx, r, eff, environ, keep, logf); err != nil {
+		return err
 	}
 	return nil
 }
@@ -221,18 +192,6 @@ func validateImageName(name string) error {
 		return fmt.Errorf("invalid image name: %q", name)
 	}
 	return nil
-}
-
-func sameStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func envMap(environ []string) map[string]string {

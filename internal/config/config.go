@@ -81,8 +81,9 @@ type ProfileOverrides struct {
 	ForwardEnvVars   []string `yaml:"FORWARD_ENV_VARS"`
 }
 
-// Effective is the resolved per-profile view: defaults merged with the named
-// profile, env overrides applied last, and scalar path fields expanded.
+// Effective is the resolved per-profile view: the top-level defaults with the
+// profile's overrides applied (strict replacement for lists and non-empty
+// scalars), env overrides applied last, and scalar path fields expanded.
 type Effective struct {
 	Profile          string
 	DefaultExe       string
@@ -187,15 +188,17 @@ func (s *SVM) HasProfile(name string) bool {
 	return s.profileIndex(name) >= 0
 }
 
-// Effective resolves the config for one profile.
+// Effective resolves the config for one profile: the top-level defaults, then
+// that profile's overrides when a matching named entry exists (an explicit
+// `default` entry overrides the defaults like any other profile), then env
+// overrides last.
 func (s *SVM) Effective(profile, home string) (*Effective, error) {
 	v := *s
-	if profile != DefaultProfile {
-		i := s.profileIndex(profile)
-		if i < 0 {
-			return nil, fmt.Errorf("unknown profile: %s", profile)
-		}
-		mergeProfile(&v, &s.ProfileEntries[i].Overrides)
+	i := s.profileIndex(profile)
+	if i >= 0 {
+		applyOverrides(&v, &s.ProfileEntries[i].Overrides)
+	} else if profile != DefaultProfile {
+		return nil, fmt.Errorf("unknown profile: %s", profile)
 	}
 	applyEnv(&v, s.environ)
 
@@ -248,9 +251,14 @@ func (s *SVM) profileIndex(name string) int {
 	return -1
 }
 
-func mergeProfile(v *SVM, o *ProfileOverrides) {
+// applyOverrides layers a profile's overrides onto the default block: a field
+// the profile sets (a non-empty scalar or a present list) strictly replaces
+// the default value — lists are never merged.
+func applyOverrides(v *SVM, o *ProfileOverrides) {
 	setIfNotEmpty(&v.DefaultExe, o.DefaultExe)
-	v.ProvisionScripts = mergeStrings(v.ProvisionScripts, o.ProvisionScripts)
+	if o.ProvisionScripts != nil {
+		v.ProvisionScripts = append([]string(nil), o.ProvisionScripts...)
+	}
 	setIfNotEmpty(&v.ImageNamePrefix, o.ImageNamePrefix)
 	setIfNotEmpty(&v.MountCwd, o.MountCwd)
 	setIfNotEmpty(&v.LogDir, o.LogDir)
@@ -263,49 +271,18 @@ func mergeProfile(v *SVM, o *ProfileOverrides) {
 	setIfNotEmpty(&v.GuestUser, o.GuestUser)
 	setIfNotEmpty(&v.GuestHome, o.GuestHome)
 	setIfNotEmpty(&v.BaseImage, o.BaseImage)
-	v.Mounts = mergeMounts(v.Mounts, o.Mounts)
-	v.ForwardEnvVars = mergeStrings(v.ForwardEnvVars, o.ForwardEnvVars)
+	if o.Mounts != nil {
+		v.Mounts = append([]Mount(nil), o.Mounts...)
+	}
+	if o.ForwardEnvVars != nil {
+		v.ForwardEnvVars = append([]string(nil), o.ForwardEnvVars...)
+	}
 }
 
 func setIfNotEmpty(dst *string, src string) {
 	if src != "" {
 		*dst = src
 	}
-}
-
-func mergeMounts(base, extra []Mount) []Mount {
-	out := append([]Mount(nil), base...)
-	for _, m := range extra {
-		replaced := false
-		for i := range out {
-			if out[i].Host == m.Host && out[i].Guest == m.Guest {
-				out[i] = m
-				replaced = true
-				break
-			}
-		}
-		if !replaced {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-func mergeStrings(base, extra []string) []string {
-	out := append([]string(nil), base...)
-	for _, s := range extra {
-		found := false
-		for _, x := range out {
-			if x == s {
-				found = true
-				break
-			}
-		}
-		if !found {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // Env keys that may override scalar config file values.

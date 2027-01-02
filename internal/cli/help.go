@@ -17,15 +17,15 @@ const RootHelp = `Usage:
   svm exec <command...>                Run a command in the default VM.
   svm exec [-p profile] <command...>   Run a command in the VM of the given profile.
   
-  svm ls                  list of managed VMs on this host
+  svm ls                  list images, vms, and disks
   svm ls help             print list help
 
   svm rm <name>           remove a VM by name
   svm rm --all            remove all VMs.
   svm rm help             print rm help
   
-  svm build               build/rebuild the default VM.
-  svm build [-p profile]  build/rebuild the VM of the given profile.
+  svm build               build/rebuild the default image.
+  svm build [-p profile]  build/rebuild the named profile's image.
   svm build help          print build help
 
   svm reset vm                     reset the VM used by this project/dir
@@ -40,7 +40,8 @@ const RootHelp = `Usage:
   svm config defaults     Dont read config file, print default configs to stdout
   svm config <profile>    reads config file, prints the config of the given profile to stdout
   
-  svm images              List published VM images
+  svm images              List local images
+  svm vms                 List local VMs
   svm disks [--all]       Show each VM's on-disk usage and the shared image size
   svm status [name]       Show this directory's VM status (or a named VM)
   svm stop [name|--all]   Stop this directory's VM (or a named VM / all)
@@ -76,26 +77,35 @@ Usage:
 `
 
 // BuildHelp is `svm build help`.
-const BuildHelp = `Build the VM image(s).
+const BuildHelp = `Build a VM image.
 
 Usage:
-  svm build                       build every profile (default first)
-  svm build <profile>             build a single profile
-  svm build -p <profile>          build a single profile
+  svm build                       build the default image
+  svm build <profile>             build a named profile's image
+  svm build -p <profile>          build a named profile's image
   svm build --profile <profile>   same as -p
   svm build help                  print this message
 
-Publishes .smolmachine sidecars under the image directory (default ~/.local/share/svm/images),
-named <SVM_IMAGE_NAME_PREFIX>-<profile>.smolmachine.
+Publishes a .smolmachine sidecar under the image directory (default
+~/.local/share/svm/images), named <SVM_IMAGE_NAME_PREFIX>-<profile>.smolmachine.
 `
 
 // LsHelp is `svm ls help`.
-const LsHelp = `List smolvm VMs.
+const LsHelp = `List images, VMs, and disk usage.
 
 Usage:
-  svm ls           list VMs managed by svm
-  svm ls --all     list every smolvm machine
+  svm ls           list local images, managed VMs, and disk usage
+  svm ls --all     also include non-managed smolvm machines
   svm ls help      print this message
+`
+
+// VmsHelp is `svm vms help`.
+const VmsHelp = `List local VMs.
+
+Usage:
+  svm vms          list VMs managed by svm
+  svm vms --all    list every smolvm machine
+  svm vms help     print this message
 `
 
 // RmHelp is `svm rm help`.
@@ -189,11 +199,12 @@ Shell setup (` + shell + `): add these two lines to your rc file
 ` + setup + `
 
 Quickstart:
-  svm build        # build the VM image(s) — do this first
+  svm build        # build the default image — do this first
   svm sh           # open a shell in this directory's VM
   svm exec <cmd>   # run one command in this directory's VM
   svm omp          # start the omp agent
-  svm ls           # list managed VMs
+  svm vms          # list VMs
+  svm ls           # list images, VMs, and disks
   svm stop --all   # stop all VMs
   svm rm --all.    # delete all VMs
 `

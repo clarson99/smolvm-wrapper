@@ -17,14 +17,14 @@ process comes from doing so:
 |---|---|---|
 | **base image** | A registry OCI image pulled by smolvm. The starting point for every build. Configured by `SVM_BASE_IMAGE`. | `debian:12` |
 | **image / pack** | The output of `svm build`: a `.smolmachine` file you can create a machine `--from`. One per profile. | `svm-omp.smolmachine` |
-| **machine / VM** | A named smolvm machine, created `--from` a pack for one directory + profile. This is what `svm ls` lists. | `svm-omp-myrepo-a1b2c3d4` |
+| **machine / VM** | A named smolvm machine, created `--from` a pack for one directory + profile. This is what `svm vms` lists. | `svm-omp-myrepo-a1b2c3d4` |
 | **overlay** | Each machine's own persistent rootfs disk. Changes made inside a machine land here, never back in the pack. | smolvm-managed |
 
 ## What building does
 
 ```mermaid
 flowchart TD
-    A["svm build<br/>(no arg = all; or one profile)"] --> B["For each target profile:<br/>resolve its Effective config"]
+    A["svm build<br/>(no arg = default image; or one named profile)"] --> B["resolve that profile's Effective config"]
     B --> C["create a fresh build VM from SVM_BASE_IMAGE<br/>(smolvm machine create --image debian:12<br/>--net --cpus 4 --mem 4096)"]
     C --> D["start the build VM"]
     D --> E["machine cp the concatenated provision scripts<br/>(default.sh + <profile>.sh, in list order)"]
@@ -77,18 +77,20 @@ The image directory is configured by `SVM_IMAGE_DIR`
 
 ## Provision-script composition
 
-Every profile is built by serializing `SVM_PROVISION_SCRIPTS` into one shell
-script, in list order, and running it as root inside the build VM.
+Every profile is built by serializing its own `SVM_PROVISION_SCRIPTS` into one
+shell script, in list order, and running it as root inside the build VM.
+Profiles **strictly replace** the top-level list rather than inheriting it, so
+each lists its complete script chain explicitly.
 
 - `default.sh` (227 lines) installs the shared toolchain: apt packages,
   `gh`, the Notion CLI, `mise` + Go/Rust/Python/Node/task/uv, and smolvm
-  itself. Every profile inherits this via its script list.
-- Each agent profile adds a small script (9–41 lines) that installs exactly
-  one binary to `/usr/local/bin`: `omp.sh`, `pi.sh`, `oc.sh`, `maki.sh`.
+  itself. It is listed first in every profile.
+- Each agent profile then adds a small script (9–41 lines) that installs
+  exactly one binary to `/usr/local/bin`: `omp.sh`, `pi.sh`, `oc.sh`, `maki.sh`.
 
-So a profile is *not* built on top of another VM — the "inheritance" is at the
-script level, not the VM level. The `default` profile builds only `default.sh`
-(it runs `bash`, no agent binary).
+So a profile is *not* built on top of another VM — the shared `default.sh` is
+only a common script step, not a running base. The `default` profile builds
+only `default.sh` (it runs `bash`, no agent binary).
 
 ### Version pinning
 
@@ -96,15 +98,6 @@ Each agent script reads `${NAME_VERSION:-latest}`, so the build can pin a
 release from the host. The names are forwarded into the build VM by `svm build`
 (via the build-version env). With no pin, `latest` is resolved inside the
 provision script and checksums are verified.
-
-## Build reuse (a subtlety)
-
-When building **all** profiles, a named profile whose provision-script list is
-*identical* to the default's would re-use the default pack by file copy rather
-than provisioning again. This is a safety net for a future profile that adds no
-agent script; none of the shipped profiles (`omp`, `pi`, `oc`, `maki`) trigger
-it today — each has a distinct script list, so each gets a real build. Building
-a single profile (`svm build <profile>`) always provisions that profile.
 
 ## Naming: images vs machines
 
@@ -129,7 +122,7 @@ This is a frequent source of confusion. **The two namespaces are separate.**
   ```
 
 So **image names never contain the cwd**. The cwd-derived hash you see in
-`svm ls` is in the *machine* name.
+`svm vms` is in the *machine* name.
 
 The machine name embeds the cwd because a machine is a per-directory sandbox:
 the resolved cwd is part of its identity, so two projects each get their own
@@ -159,8 +152,8 @@ state in its own default directories, and svm keeps its config/packs/logs under
 
 No. Each profile provisioned gets its **own fresh build VM**, created from
 `SVM_BASE_IMAGE` (`debian:12`), not from another VM. What is shared is:
-(a) the same base image, and (b) `default.sh`, which is prepended to every
-profile's script list. The `default` profile is only special for build *order*
+(a) the same base image, and (b) `default.sh`, which every profile lists first
+in its script chain. The `default` profile is only special for build *order*
 (built first) and as a potential copy source for a profile with an identical
 script list — never as a running base.
 
@@ -176,7 +169,7 @@ another profile.
 ### Why do the image names reference the cwd?
 
 They don't. Image names are `svm-<profile>`; the cwd-derived suffix
-(`-<dirname>-<hash8>`) is on *machine* names in `svm ls`. See "Naming: images
+(`-<dirname>-<hash8>`) is on *machine* names in `svm vms`. See "Naming: images
 vs machines" above.
 
 ### Why do I see no smolvm files in my project directory?
@@ -235,8 +228,9 @@ or the mounts change on a stopped VM.
 - A launch whose machine does not exist yet requires the profile's pack to be
   present; otherwise svm fails with `VM image not found … (run 'svm build'
   first)`.
-- `svm images` lists the packs in the image directory; `svm disks` reports
-  per-machine disk usage plus the shared image sizes.
+- `svm images` lists the published packs; `svm vms` lists machines; `svm ls`
+  shows images, VMs, and disk usage together; `svm disks` reports per-machine
+  disk usage plus the shared image sizes.
 
 ### Inspecting a failed build
 

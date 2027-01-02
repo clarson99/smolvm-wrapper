@@ -373,12 +373,19 @@ func backupAndWrite(path string, data []byte, mode os.FileMode, when string) err
 
 // --- listing ----------------------------------------------------------------
 
-func (a *App) cmdLs(args []string) int {
+func (a *App) cmdVms(args []string) int {
 	if len(args) > 0 && args[0] == "help" {
-		fmt.Fprint(a.out, LsHelp)
+		fmt.Fprint(a.out, VmsHelp)
 		return 0
 	}
-	showAll := hasFlag(args, "--all")
+	if err := a.listVMs(hasFlag(args, "--all")); err != nil {
+		return a.err(err)
+	}
+	return 0
+}
+
+// listVMs prints the VM table (svm-managed, or every machine when showAll).
+func (a *App) listVMs(showAll bool) error {
 	var (
 		ms  []machine.Machine
 		err error
@@ -389,7 +396,7 @@ func (a *App) cmdLs(args []string) int {
 		ms, err = a.mc.Managed(a.ctx)
 	}
 	if err != nil {
-		return a.err(err)
+		return err
 	}
 	if len(ms) == 0 {
 		if showAll {
@@ -397,7 +404,7 @@ func (a *App) cmdLs(args []string) int {
 		} else {
 			fmt.Fprintln(a.out, "No smolvm VMs managed by svm. Run a profile, or svm sh, to create one.")
 		}
-		return 0
+		return nil
 	}
 	t := newTable(a.out)
 	t.header("NAME", "PROFILE", "STATE", "CWD", "IMAGE")
@@ -409,6 +416,26 @@ func (a *App) cmdLs(args []string) int {
 			orDash(m.Labels[machine.LabelImage]))
 	}
 	t.flush()
+	return nil
+}
+
+func (a *App) cmdLs(args []string) int {
+	if len(args) > 0 && args[0] == "help" {
+		fmt.Fprint(a.out, LsHelp)
+		return 0
+	}
+	showAll := hasFlag(args, "--all")
+
+	fmt.Fprintln(a.out, "Images:")
+	a.printImages()
+	fmt.Fprintln(a.out, "\nVMs:")
+	if err := a.listVMs(showAll); err != nil {
+		return a.err(err)
+	}
+	fmt.Fprintln(a.out, "\nDisks:")
+	if err := a.printDisks(showAll, false); err != nil {
+		return a.err(err)
+	}
 	return 0
 }
 
@@ -444,11 +471,17 @@ func (a *App) cmdStatus(args []string) int {
 }
 
 func (a *App) cmdImages() int {
+	a.printImages()
+	return 0
+}
+
+// printImages prints the published images in the image directory.
+func (a *App) printImages() {
 	dir := a.imageDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		fmt.Fprintf(a.out, "No images yet (%s does not exist). Run 'svm build'.\n", dir)
-		return 0
+		return
 	}
 	t := newTable(a.out)
 	t.header("NAME", "SIZE", "BUILT", "PATH")
@@ -469,14 +502,21 @@ func (a *App) cmdImages() int {
 	}
 	if !found {
 		fmt.Fprintf(a.out, "No images in %s. Run 'svm build'.\n", dir)
-		return 0
+		return
 	}
 	t.flush()
-	return 0
 }
 
 func (a *App) cmdDisks(args []string) int {
-	showAll := hasFlag(args, "--all")
+	if err := a.printDisks(hasFlag(args, "--all"), true); err != nil {
+		return a.err(err)
+	}
+	return 0
+}
+
+// printDisks prints per-VM disk usage, optionally the shared images, and the
+// total. includeImages=false is used by `svm ls`, which lists images on its own.
+func (a *App) printDisks(showAll, includeImages bool) error {
 	var (
 		ms  []machine.Machine
 		err error
@@ -487,11 +527,11 @@ func (a *App) cmdDisks(args []string) int {
 		ms, err = a.mc.Managed(a.ctx)
 	}
 	if err != nil {
-		return a.err(err)
+		return err
 	}
 	if len(ms) == 0 {
 		fmt.Fprintln(a.out, "No smolvm VMs to report.")
-		return 0
+		return nil
 	}
 	t := newTable(a.out)
 	t.header("NAME", "SIZE", "STATE", "CWD")
@@ -509,31 +549,34 @@ func (a *App) cmdDisks(args []string) int {
 	}
 	t.flush()
 
-	fmt.Fprintln(a.out, "\nshared image(s):")
-	imgDir := a.imageDir()
-	entries, _ := os.ReadDir(imgDir)
-	found := false
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".smolmachine") {
-			continue
+	if includeImages {
+		fmt.Fprintln(a.out, "\nshared image(s):")
+		imgDir := a.imageDir()
+		entries, _ := os.ReadDir(imgDir)
+		found := false
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".smolmachine") {
+				continue
+			}
+			size := "-"
+			if info, err := e.Info(); err == nil {
+				size = humanSizeKiB(info.Size() / 1024)
+			}
+			fmt.Fprintf(a.out, "  %-16s %8s  %s\n",
+				strings.TrimSuffix(e.Name(), ".smolmachine"), size, filepath.Join(imgDir, e.Name()))
+			found = true
 		}
-		size := "-"
-		if info, err := e.Info(); err == nil {
-			size = humanSizeKiB(info.Size() / 1024)
+		if !found {
+			fmt.Fprintf(a.out, "  (none in %s; run 'svm build')\n", imgDir)
 		}
-		fmt.Fprintf(a.out, "  %-16s %8s  %s\n",
-			strings.TrimSuffix(e.Name(), ".smolmachine"), size, filepath.Join(imgDir, e.Name()))
-		found = true
 	}
-	if !found {
-		fmt.Fprintf(a.out, "  (none in %s; run 'svm build')\n", imgDir)
-	}
+
 	suffix := "s"
 	if count == 1 {
 		suffix = ""
 	}
 	fmt.Fprintf(a.out, "\ntotal VM disk: %s across %d VM%s\n", humanSizeKiB(total), count, suffix)
-	return 0
+	return nil
 }
 
 // --- build / profiles / completion -----------------------------------------

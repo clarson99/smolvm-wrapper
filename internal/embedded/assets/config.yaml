@@ -1,4 +1,8 @@
 svm:
+    # The top level values are defaults used by all profiles.
+    # If a profile includes one of these fields, it strictly overrides the default:
+    # there is no merging of lists or values. An overridden value strictly replaces.
+
     # Reserved name of the default profile; hard-coded in the app and listed
     # here for reference only.
     SVM_PROFILE_NAME: "default"
@@ -77,26 +81,40 @@ svm:
 
     # named profiles can override default values above
     PROFILES:
+        - default:
+            SVM_PROFILE_NAME: default
         - omp:
             SVM_PROFILE_NAME: omp
             SVM_DEFAULT_EXE: omp
             SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/default.sh"
                 - "$HOME/.config/svm/provision/omp.sh"
             MOUNTS:
+                - [~/.agents, .agents, rw]
+                - [~/.config/git, .config/git, rw]
+                - [~/.config/gh, .config/gh, rw]
                 - [~/.omp, .omp, rw]
         - pi:
             SVM_PROFILE_NAME: pi
             SVM_DEFAULT_EXE: pi
             SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/default.sh"
                 - "$HOME/.config/svm/provision/pi.sh"
             MOUNTS:
+                - [~/.agents, .agents, rw]
+                - [~/.config/git, .config/git, rw]
+                - [~/.config/gh, .config/gh, rw]
                 - [~/.pi, .pi, rw]
         - oc:
             SVM_PROFILE_NAME: oc
             SVM_DEFAULT_EXE: oc
             SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/default.sh"
                 - "$HOME/.config/svm/provision/oc.sh"
             MOUNTS:
+                - [~/.agents, .agents, rw]
+                - [~/.config/git, .config/git, rw]
+                - [~/.config/gh, .config/gh, rw]
                 - [~/.config/opencode, .config/opencode, rw]
                 - [~/.local/share/opencode, .local/share/opencode, rw]
                 - [~/.local/state/opencode, .local/state/opencode, rw]
@@ -105,8 +123,12 @@ svm:
             SVM_PROFILE_NAME: maki
             SVM_DEFAULT_EXE: maki
             SVM_PROVISION_SCRIPTS:
+                - "$HOME/.config/svm/provision/default.sh"
                 - "$HOME/.config/svm/provision/maki.sh"
             MOUNTS:
+                - [~/.agents, .agents, rw]
+                - [~/.config/git, .config/git, rw]
+                - [~/.config/gh, .config/gh, rw]
                 - [~/.config/maki, .config/maki, rw]
                 - [~/.local/share/maki, .local/share/maki, rw]
                 - [~/.local/state/maki, .local/state/maki, rw]

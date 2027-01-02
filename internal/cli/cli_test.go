@@ -239,16 +239,16 @@ func TestExecAndShUsage(t *testing.T) {
 	}
 }
 
-func TestLsEmpty(t *testing.T) {
+func TestVmsEmpty(t *testing.T) {
 	home := t.TempDir()
 	writeMinimalConfig(t, home)
 	fake := testutil.NewFake()
 
-	code, out, _ := runCLI(t, fake, home, "ls")
+	code, out, _ := runCLI(t, fake, home, "vms")
 	if code != 0 || !strings.Contains(out, "No smolvm VMs managed by svm") {
 		t.Errorf("code=%d out=%q", code, out)
 	}
-	code, out, _ = runCLI(t, fake, home, "ls", "--all")
+	code, out, _ = runCLI(t, fake, home, "vms", "--all")
 	if code != 0 || !strings.Contains(out, "No smolvm VMs.") {
 		t.Errorf("--all: code=%d out=%q", code, out)
 	}
@@ -263,7 +263,7 @@ func TestLsManagedTable(t *testing.T) {
 	  {"name":"other","state":"stopped","labels":{}}
 	]`
 
-	code, out, _ := runCLI(t, fake, home, "ls")
+	code, out, _ := runCLI(t, fake, home, "vms")
 	if code != 0 {
 		t.Fatalf("code = %d", code)
 	}
@@ -272,6 +272,22 @@ func TestLsManagedTable(t *testing.T) {
 	}
 	if !strings.Contains(out, "NAME") || !strings.Contains(out, "PROFILE") {
 		t.Errorf("missing headers: %q", out)
+	}
+}
+
+func TestLsCombinedSections(t *testing.T) {
+	home := t.TempDir()
+	writeMinimalConfig(t, home)
+	fake := testutil.NewFake()
+
+	code, out, _ := runCLI(t, fake, home, "ls")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	for _, s := range []string{"Images:", "VMs:", "Disks:"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("svm ls missing section %q: %q", s, out)
+		}
 	}
 }
 

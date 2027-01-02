@@ -81,7 +81,7 @@ func writeProvisionScripts(t *testing.T, home string) {
 	}
 }
 
-func TestBuildAllProfiles(t *testing.T) {
+func TestBuildNoArgBuildsDefaultOnly(t *testing.T) {
 	home := t.TempDir()
 	writeProvisionScripts(t, home)
 
@@ -91,15 +91,18 @@ func TestBuildAllProfiles(t *testing.T) {
 	if err := Build(context.Background(), fake, config.Defaults(), "", home, nil, false, quiet()); err != nil {
 		t.Fatal(err)
 	}
-	// Each profile has its own distinct provision-script list (default.sh plus
-	// its agent script), so every profile gets a dedicated build VM.
-	if fake.CountCalls("machine", "create") != 5 {
-		t.Errorf("created %d build VMs, want 5", fake.CountCalls("machine", "create"))
+	// No argument builds only the default image.
+	if fake.CountCalls("machine", "create") != 1 {
+		t.Errorf("created %d build VMs, want 1", fake.CountCalls("machine", "create"))
 	}
-	for _, p := range []string{"default", "omp", "pi", "oc", "maki"} {
-		img := filepath.Join(home, ".local", "share", "svm", "images", "svm-"+p+".smolmachine")
-		if _, err := os.Stat(img); err != nil {
-			t.Errorf("image for %s not published: %v", p, err)
+	img := filepath.Join(home, ".local", "share", "svm", "images", "svm-default.smolmachine")
+	if _, err := os.Stat(img); err != nil {
+		t.Errorf("default image not published: %v", err)
+	}
+	for _, p := range []string{"omp", "pi", "oc", "maki"} {
+		other := filepath.Join(home, ".local", "share", "svm", "images", "svm-"+p+".smolmachine")
+		if _, err := os.Stat(other); err == nil {
+			t.Errorf("unexpected image for %s built: %s", p, other)
 		}
 	}
 }

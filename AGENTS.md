@@ -50,7 +50,7 @@ internal/cli/                    dispatch (cli.go), commands (commands.go),
                                  help text (help.go), shell-source, completion,
                                  logging (log.go)
 internal/config/                 config.yaml types, Load, Defaults, Effective,
-                                 merge/validation/expansion (config.go),
+                                 override/validation/expansion (config.go),
                                  first-launch bootstrap (bootstrap.go)
 internal/machine/                smolvm machine ops (machine.go), naming (name.go),
                                  mount specs (mounts.go), env/ssh flags (env.go)
@@ -108,7 +108,8 @@ delete the cwd default VM so the next launch recreates it.
 the resolved per-profile view. Resolution order for scalars (per key):
 
 1. **env var** (non-empty) — only the keys in `envScalars`, and only scalars;
-2. **named-profile override** (`PROFILES` entry) when profile ≠ `default`;
+2. **profile override** (`PROFILES` entry) when a matching entry exists —
+   `default` included when it has an explicit entry;
 3. **`svm:` block value**;
 4. **built-in default** (from embedded `config.yaml`, via `applyBuiltins`).
 
@@ -118,16 +119,18 @@ the resolved per-profile view. Resolution order for scalars (per key):
 `SVM_CPUS`, `SVM_MEMORY`, `SVM_NET_FLAGS`, `SVM_SSH_AGENT`, `SVM_EXTRA_FLAGS`,
 `SVM_GUEST_USER`, `SVM_GUEST_HOME`, `SVM_BASE_IMAGE`. Env key == YAML field name.
 Resolution sequence: `Load` applies builtins to empty file values
-(`applyBuiltins`); `Effective` does `v := *s` → `mergeProfile` (named profiles
-only) → `applyEnv` last. Because env is applied **last**, a non-empty env var
-wins over both the `svm:` block and any named-profile override. Lists are
-**not** env-overridable.
+(`applyBuiltins`); `Effective` does `v := *s` → `applyOverrides` (the matching
+`PROFILES` entry, if any) → `applyEnv` last. `default` resolves with no
+`PROFILES` entry; an explicit `- default:` entry overrides it like any other.
+Because env is applied **last**, a non-empty env var wins over both the `svm:`
+block and any profile override. Lists are **not** env-overridable.
 
-List merge for a named profile:
-- `MOUNTS`: defaults ⊕ profile mounts; dedupe by `host:guest`, profile entry wins
-  a mode conflict, order = defaults then profile-only entries (`mergeMounts`).
-- `FORWARD_ENV_VARS`: union preserving defaults-then-extras order (`mergeStrings`).
-- `SVM_PROVISION_SCRIPTS`: union preserving defaults-then-extras order (`mergeStrings`).
+Profile override is **strict replacement, never merge**: a field a profile sets
+replaces the top-level value. Non-empty scalars replace; a **present list**
+(even an empty one) replaces the whole list. An omitted field inherits the
+`svm:` block value. `SVM_PROVISION_SCRIPTS` and `MOUNTS` therefore list their
+complete contents per profile (the shared `default.sh` / shared mounts are
+repeated explicitly).
 
 Path expansion (`expandPath`, applied in `Effective`): leading `~`/`~/` → home;
 `$HOME` → home; `$USER` and any other var → `os.Getenv`. Applied to
@@ -230,25 +233,20 @@ No `--` separator is passed.
 
 ## Build orchestration (`internal/buildimg`)
 
-`svm build [-p <profile>]`; no arg builds **every** profile (`default` first,
-then `Profiles()`). A single profile is selected positionally (`svm build
-<profile>`) or via `-p`/`--profile`. Per-image publishing:
-`<prefix>-<profile>.smolmachine` in the image dir. Version/env knobs passed
-into the build VM: `PI_VERSION`,
+`svm build [-p <profile>]`; no arg builds only the **default** profile's image.
+A single profile is selected positionally (`svm build <profile>`) or via
+`-p`/`--profile`. Publishing: `<prefix>-<profile>.smolmachine` in the image
+dir. Version/env knobs passed into the build VM: `PI_VERSION`,
 `OPENCODE_VERSION`, `OMP_VERSION`, `MAKI_VERSION`, `GH_VERSION`, `NTN_VERSION`,
 `SMOLVM_VERSION` (only those set in the host env), plus `SVM_GUEST_USER` and
 `SVM_GUEST_HOME`.
 
-Process per distinct provision-script set: create a temp build VM from
-`SVM_BASE_IMAGE`, `machine cp` the concatenated `SVM_PROVISION_SCRIPTS` (in
-list order) as a single script, run it — passing `SVM_GUEST_USER`,
-`SVM_GUEST_HOME`, and the build version vars — then `machine stop`, `pack
-create --from-vm … --no-sign --cpus … --mem … -o <tmp>/out`, then atomically
-publish the `.smolmachine` sidecar (tmp file + `os.Rename`). When building all
-profiles, profiles whose effective `SVM_PROVISION_SCRIPTS` equals the default's
-reuse the default image by file **copy** (not hardlink); `svm build <profile>`
-always provisions that one profile. Cleanup of the build VM/tmpdir unless
-`SVM_BUILD_KEEP=1`.
+Process: create a temp build VM from `SVM_BASE_IMAGE`, `machine cp` the
+concatenated `SVM_PROVISION_SCRIPTS` (in list order) as a single script, run it
+— passing `SVM_GUEST_USER`, `SVM_GUEST_HOME`, and the build version vars — then
+`machine stop`, `pack create --from-vm … --no-sign --cpus … --mem … -o
+<tmp>/out`, then atomically publish the `.smolmachine` sidecar (tmp file +
+`os.Rename`). Cleanup of the build VM/tmpdir unless `SVM_BUILD_KEEP=1`.
 
 ## Embedded assets (`internal/embedded`)
 
@@ -285,7 +283,7 @@ Each package has `*_test.go`; the standard fixture is a fake
 `smolvm.CommandRunner` that records every invocation and returns scripted JSON/
 stdout (see `internal/testutil/testutil.go`, `internal/cli/cli_test.go`).
 Use `t.Setenv` and temp `$HOME`. Existing matrix covers: config defaults/
-env-override/merge/validation; machine naming/mount/env-flag helpers and
+env-override/strict-profile-override/validation; machine naming/mount/env-flag helpers and
 `Ensure` (create, home-mount refusal, reconcile, missing image); CLI dispatch
 (happy path + bounds: 0-arg exec, `sh <other>`, unknown command/profile, empty
 `--all`, missing machines); bootstrap idempotency and no-config commands;
@@ -326,24 +324,32 @@ In `internal/embedded/assets/config.yaml` add an entry under `PROFILES:`:
     - <name>:
         SVM_PROFILE_NAME: <name>
         SVM_DEFAULT_EXE: <name>          # binary run in the guest by `svm <name>`
-        SVM_PROVISION_SCRIPTS:
-            - "$HOME/.config/svm/provision/<name>.sh"    # appended to inherited default.sh
-        MOUNTS:
+        SVM_PROVISION_SCRIPTS:           # complete list — strict replacement, no merge
+            - "$HOME/.config/svm/provision/default.sh"
+            - "$HOME/.config/svm/provision/<name>.sh"
+        MOUNTS:                          # complete list — shared mounts plus this agent's
+            - [~/.agents, .agents, rw]
+            - [~/.config/git, .config/git, rw]
+            - [~/.config/gh, .config/gh, rw]
             - [~/.<name>, .<name>, rw]   # agent config/state, created on demand
-        # FORWARD_ENV_VARS: [SOME_KEY]   # optional extra secrets for this agent
+        # FORWARD_ENV_VARS: [...]        # optional; a set list REPLACES the top-level list
 ```
 
 - The profile name becomes the shell launcher (`<name>() { svm <name> "$@"; }`)
   and appears in `svm profile` output and completion.
 - `SVM_DEFAULT_EXE` may differ from the profile name (`oc` → `opencode`).
+- Profile fields **strictly replace** the top-level values (no merging): a
+  profile's `SVM_PROVISION_SCRIPTS` and `MOUNTS` must list their complete
+  contents, shared entries included.
 - `MOUNTS` entries are `[host, guest, rw|ro]`; guest paths are relative to the
   guest home unless absolute. Missing rw host dirs are auto-created.
 - Agents with multiple state dirs list several entries
   (`~/.config/<name>`, `~/.local/share/<name>`, `~/.cache/<name>`, …) like the
   `oc`/`maki` profiles.
 - Secrets this agent alone needs go in the profile's `FORWARD_ENV_VARS`
-  (forwarded per-launch via `--secret-env`, only when set on the host); keys
-  shared across agents stay in the top-level `FORWARD_ENV_VARS`.
+  (forwarded per-launch via `--secret-env`, only when set on the host); note
+  that a profile `FORWARD_ENV_VARS` replaces the top-level list, so repeat keys
+  shared across agents if you set it.
 
 No code change is needed for launchers or completion: `svm shell-source` and
 `svm auto-complete` iterate `cfg.Profiles()`, so a new named profile is emitted
@@ -362,12 +368,10 @@ installs won't see a new profile from a rebuilt binary. Users must add the new
   list, base mount count, and forwarded-env count (`5` profiles,
   `omp|pi|oc|maki` order, `3` mounts, `19` env vars). Update these when the
   embedded asset changes.
-- `internal/buildimg/build_test.go` → `TestBuildAllProfiles` builds every
-  profile and asserts one dedicated build VM per profile (each profile has a
-  distinct `SVM_PROVISION_SCRIPTS` list: `default.sh` plus its agent script).
-  `writeProvisionScripts` seeds all five script files; a profile without an
-  agent script (like `default`) lists only `default.sh`. Update the profile
-  count if you add or remove a harness.
+- `internal/buildimg/build_test.go` → `TestBuildNoArgBuildsDefaultOnly` builds
+  with no argument and asserts exactly one build VM and only the
+  `svm-default.smolmachine` image. `writeProvisionScripts` seeds all five
+  script files so a stray all-profiles build would be caught.
 - `internal/cli/cli_test.go` exercises profiles generically via `omp`
   (`TestProfileLaunchStopsOnExit`, `TestBareSvmHonorsDefaultExe`) — no golden
   `shell-source`/`auto-complete` assertion exists today, so a new profile needs
@@ -382,7 +386,7 @@ VM). Syntax-check with `bash -n`, then verify end-to-end with a one-off
 ## Footguns / gotchas
 
 - **env-vs-profile precedence**: env is applied last in `Effective` (after
-  `mergeProfile`), so a non-empty env var wins over a named-profile override.
+  `applyOverrides`), so a non-empty env var wins over a profile override.
   If you reorder `Effective`, keep env last or precedence breaks.
 - **Stdout purity**: bootstrap quickstart and all logging go to stderr so
   `svm shell-source`/`svm auto-complete`/`svm config` stay pipe-safe. Keep

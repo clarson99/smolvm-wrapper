@@ -63,7 +63,7 @@ func TestLoadScalarEnvPrecedence(t *testing.T) {
 	}
 }
 
-func TestProfileMergeAndProvisionScripts(t *testing.T) {
+func TestProfileStrictOverride(t *testing.T) {
 	yamlDoc := `
 svm:
   SVM_DEFAULT_EXE: bash
@@ -90,14 +90,12 @@ svm:
 	if e.DefaultExe != "omp" {
 		t.Errorf("DefaultExe = %q", e.DefaultExe)
 	}
-	if len(e.Mounts) != 3 {
-		t.Fatalf("Mounts = %v, want 3 (merged+deduped)", e.Mounts)
+	// Lists strictly replace the defaults — no merge, no dedupe.
+	if got := e.Mounts; len(got) != 2 || got[0].Host != "~/.claude" || got[1].Host != "~/.omp" {
+		t.Errorf("Mounts = %v, want omp's two mounts exactly", e.Mounts)
 	}
-	if e.Mounts[2].Host != "~/.omp" {
-		t.Errorf("last mount = %v, want omp mount appended", e.Mounts[2])
-	}
-	if got := e.ForwardEnvVars; len(got) != 3 || got[0] != "A" || got[1] != "B" || got[2] != "C" {
-		t.Errorf("ForwardEnvVars = %v", got)
+	if got := e.ForwardEnvVars; len(got) != 2 || got[0] != "A" || got[1] != "C" {
+		t.Errorf("ForwardEnvVars = %v, want [A C]", got)
 	}
 	// omp does not set PROVISION_SCRIPTS → inherits default.
 	if len(e.ProvisionScripts) != 1 || e.ProvisionScripts[0] != "/home/u/.config/svm/provision/default.sh" {
@@ -108,9 +106,48 @@ svm:
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/home/u/.config/svm/provision/default.sh", "/home/u/.pi.sh"}
+	// pi sets PROVISION_SCRIPTS → it replaces the default list entirely.
+	want := []string{"/home/u/.pi.sh"}
 	if !slices.Equal(ep.ProvisionScripts, want) {
-		t.Errorf("pi ProvisionScripts = %v (want inherited + appended)", ep.ProvisionScripts)
+		t.Errorf("pi ProvisionScripts = %v (want strict replacement)", ep.ProvisionScripts)
+	}
+}
+
+func TestDefaultProfileOverride(t *testing.T) {
+	yamlDoc := `
+svm:
+  SVM_DEFAULT_EXE: bash
+  SVM_CPUS: "4"
+  SVM_MEMORY: "8192"
+  SVM_SSH_AGENT: auto
+  PROFILES:
+    - default: {SVM_PROFILE_NAME: default, SVM_DEFAULT_EXE: zsh}
+`
+	s, err := Load(writeConfig(t, yamlDoc), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.Effective("default", "/home/u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.DefaultExe != "zsh" {
+		t.Errorf("default profile DefaultExe = %q, want zsh (profile override)", e.DefaultExe)
+	}
+	// The default profile must also resolve without an explicit entry.
+	plain := `
+svm:
+  SVM_DEFAULT_EXE: bash
+  SVM_CPUS: "4"
+  SVM_MEMORY: "8192"
+  SVM_SSH_AGENT: auto
+`
+	s2, err := Load(writeConfig(t, plain), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s2.Effective("default", "/home/u"); err != nil {
+		t.Errorf("default profile without entry: %v", err)
 	}
 }
 
